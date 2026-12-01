@@ -1589,11 +1589,20 @@ async function loadDbUsage() {
   } catch (e) {}
   updateBell();
 }
+// 店舗が、手入力のときに書いた理由(記録の備考に「手入力の理由: ○○」と入っている)
+function manualReasonOf(note) {
+  const m = String(note || '').match(/手入力の理由:\s*(.*?)(?:\s\/\s|$)/);
+  return m ? m[1].trim() : '';
+}
+function manualReasonHtml(l) {
+  const rs = manualReasonOf(l.note);
+  return l.input_method === '手入力' ? `<div style="margin:0 0 10px;font-size:.82rem"><span style="color:var(--text3)">手入力の理由:</span> ${rs ? '<b>' + escH(rs) + '</b>' : '<span style="color:var(--text3)">(記載なし)</span>'}</div>` : '';
+}
 function computeAlerts() {
   const out = { manual: [], disc: [], pos: [] };
   storeRows.forEach(r => {
     const l = r.log; if (l.checked_at) return;
-    const base = { kind: 'gift', id: l.id, store: l.store_name, ticket: l.ticket_number, date: String(l.used_date || '').slice(0, 10), by: whoName(l.created_by, l.store_name), memo: l.memo };
+    const base = { kind: 'gift', id: l.id, store: l.store_name, ticket: l.ticket_number, date: String(l.used_date || '').slice(0, 10), by: whoName(l.created_by, l.store_name), memo: l.memo, reason: manualReasonOf(l.note) };
     if (l.input_method === '手入力') out.manual.push(base);
     const d = storeDiscInfo(l);
     if (d.sug && d.set !== d.sug.rate) out.disc.push(Object.assign({}, base, { detail: `台帳:${d.sug.rate}%OFF(${d.sug.sold_to || '販売先不明'}) → 記録:${d.set == null ? '未設定' : (d.set ? d.set + '%OFF' : '割引なし')}` }));
@@ -1601,7 +1610,7 @@ function computeAlerts() {
   });
   yutaiRows.forEach(r => {
     if (r.checked_at) return;
-    if (r.input_method === '手入力') out.manual.push({ kind: 'yutai', id: r.id, store: r.store_name, ticket: r.ticket_number, date: String(r.used_date || '').slice(0, 10), by: whoName(r.created_by, r.store_name), memo: r.memo, tag: '優待券' });
+    if (r.input_method === '手入力') out.manual.push({ kind: 'yutai', id: r.id, store: r.store_name, ticket: r.ticket_number, date: String(r.used_date || '').slice(0, 10), by: whoName(r.created_by, r.store_name), memo: r.memo, reason: manualReasonOf(r.note), tag: '優待券' });
   });
   return out;
 }
@@ -1614,7 +1623,7 @@ function openAlerts() {
   const a = computeAlerts();
   const sec = (key, title, hint) => {
     const list = a[key].slice().sort((x, y) => y.date.localeCompare(x.date));
-    const rows = list.slice(0, 100).map(it => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#26324a);font-size:.82rem"><div style="flex:1;min-width:0"><div><span style="font-family:monospace">${escH(it.ticket)}</span> ${it.tag ? '<span class="badge badge-warn">' + it.tag + '</span> ' : ''}${escH(it.store)}・${escH(it.date)}</div>${it.detail ? `<div style="color:var(--text3)">${escH(it.detail)}</div>` : ''}${key === 'manual' ? `<div style="color:var(--text3)">入力者: ${escH(it.by)}${it.memo ? ' / 📝メモあり' : ''}</div>` : ''}</div><button class="btn-small" onclick="openAlertItem('${it.kind}',${Number(it.id)})">開く</button></div>`).join('');
+    const rows = list.slice(0, 100).map(it => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#26324a);font-size:.82rem"><div style="flex:1;min-width:0"><div><span style="font-family:monospace">${escH(it.ticket)}</span> ${it.tag ? '<span class="badge badge-warn">' + it.tag + '</span> ' : ''}${escH(it.store)}・${escH(it.date)}</div>${it.detail ? `<div style="color:var(--text3)">${escH(it.detail)}</div>` : ''}${key === 'manual' ? `<div style="color:var(--text3)">入力者: ${escH(it.by)}${it.memo ? ' / 📝メモあり' : ''}</div><div>手入力の理由: ${it.reason ? '<b>' + escH(it.reason) + '</b>' : '<span style="color:var(--text3)">(記載なし)</span>'}</div>` : ''}</div><button class="btn-small" onclick="openAlertItem('${it.kind}',${Number(it.id)})">開く</button></div>`).join('');
     return `<div style="margin-bottom:16px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:2px"><b style="font-size:.95rem">${title}</b><span style="color:${list.length ? 'var(--danger)' : 'var(--ok)'};font-weight:700">${list.length}件</span>${list.length ? `<button class="btn-small" style="margin-left:auto" onclick="bulkCheckAlerts('${key}')">全部、確認済みにする</button>` : ''}</div><div style="color:var(--text3);font-size:.75rem;margin-bottom:4px">${hint}</div>${rows || '<div style="color:var(--ok);font-size:.82rem">確認が必要なものはありません</div>'}${list.length > 100 ? '<div class="hint">先頭の100件だけ表示しています。</div>' : ''}</div>`;
   };
   openStoreModal(`<h3 style="margin:0 0 4px;font-size:1rem">🔔 確認が必要なもの</h3><div style="color:var(--text3);font-size:.75rem;margin-bottom:12px">「開く」で、修正の画面が開きます。メモを書いて「確認済み」にすると、ここから消えます。</div>` +
@@ -1658,7 +1667,7 @@ function openStoreEdit(id) {
   if (!r) return;
   const l = r.log;
   const inp = 'width:100%;padding:8px;margin:4px 0 12px;border-radius:8px;border:1px solid var(--border,#26324a);background:transparent;color:inherit;font-size:1rem';
-  openStoreModal(`<h3 style="margin:0 0 12px;font-size:1rem">記録の修正:<span style="font-family:monospace">${escH(l.ticket_number)}</span>(${escH(l.store_name)})</h3>
+  openStoreModal(`<h3 style="margin:0 0 12px;font-size:1rem">記録の修正:<span style="font-family:monospace">${escH(l.ticket_number)}</span>(${escH(l.store_name)})</h3>${manualReasonHtml(l)}
     <label style="font-size:.78rem;color:var(--text3)">券番号(読み違い・入力ミスを直すとき)</label><input id="se-ticket" type="text" value="${escH(l.ticket_number)}" autocomplete="off" style="${inp};font-family:monospace;text-transform:uppercase" oninput="seTicketChanged('${escH(l.ticket_number)}')">
     <label style="font-size:.78rem;color:var(--text3)">利用日</label><input id="se-date" type="date" value="${escH(String(l.used_date || '').slice(0, 10))}" style="${inp}">
     <label style="font-size:.78rem;color:var(--text3)">想定金額(円)</label><input id="se-amt" type="number" value="${l.expected_amount != null ? Number(l.expected_amount) : ''}" style="${inp}">
@@ -1961,7 +1970,7 @@ function openYutaiEdit(id) {
   const r = yutaiRows.find(x => Number(x.id) === Number(id));
   if (!r) return;
   const inp = 'width:100%;padding:8px;margin:4px 0 12px;border-radius:8px;border:1px solid var(--border,#26324a);background:transparent;color:inherit;font-size:1rem';
-  openStoreModal(`<h3 style="margin:0 0 12px;font-size:1rem">優待券の修正:<span style="font-family:monospace">${escH(r.ticket_number)}</span>(${escH(r.store_name)})</h3>
+  openStoreModal(`<h3 style="margin:0 0 12px;font-size:1rem">優待券の修正:<span style="font-family:monospace">${escH(r.ticket_number)}</span>(${escH(r.store_name)})</h3>${manualReasonHtml(r)}
     <label style="font-size:.78rem;color:var(--text3)">券番号(KH26-数字)</label><input id="ye-no" type="text" value="${escH(r.ticket_number)}" style="${inp};font-family:monospace">
     <label style="font-size:.78rem;color:var(--text3)">撮影日(利用日)</label><input id="ye-date" type="date" value="${escH(String(r.used_date).slice(0, 10))}" style="${inp}">
     ${memoFieldsHtml(r, inp)}
