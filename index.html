@@ -685,8 +685,12 @@
           <div class="val" id="pos-stat-new">0</div>
           <div class="lbl">新規取り込み対象</div>
         </div>
+        <div class="stat-box dup">
+          <div class="val" id="pos-stat-del">0</div>
+          <div class="lbl">削除(修正前の行)</div>
+        </div>
       </div>
-      <div class="hint">重複判定は「店舗名 + 日付 + 金額 + 顧客名」の組み合わせで行っています。同じCSVを何度読み込んでも、二重登録されません。</div>
+      <div class="hint">重複判定は「店舗名 + 日付 + 金額 + 顧客名」の組み合わせで行っています。同じCSVを何度読み込んでも、二重登録されません。POSで会計が修正された場合は、そのCSVに含まれる「店舗×日」の、修正前の行を削除して、修正後の行を取り込みます(削除される行は、プレビューに「削除(修正前)」と出ます)。</div>
       <div class="table-scroll">
         <table>
           <thead>
@@ -696,7 +700,7 @@
         </table>
       </div>
       <div style="margin-top:1.2rem;display:flex;gap:10px;align-items:center">
-        <button class="btn" id="pos-upsert-btn">新規<span id="pos-upsert-count">0</span>件をSupabaseに取り込む</button>
+        <button class="btn" id="pos-upsert-btn">新規<span id="pos-upsert-count">0</span>件をSupabaseに取り込む<span id="pos-del-wrap" style="display:none">・修正前の行<span id="pos-del-count">0</span>件を削除</span></button>
         <button class="btn btn-secondary" id="pos-reset-btn">リセット</button>
       </div>
       <div class="progress-wrap" id="pos-progress-wrap">
@@ -1616,7 +1620,7 @@ function openAlerts() {
   openStoreModal(`<h3 style="margin:0 0 4px;font-size:1rem">🔔 確認が必要なもの</h3><div style="color:var(--text3);font-size:.75rem;margin-bottom:12px">「開く」で、修正の画面が開きます。メモを書いて「確認済み」にすると、ここから消えます。</div>` +
     (dbUsageMB != null && dbUsageMB >= DB_WARN_MB ? `<div style="margin-bottom:16px;padding:10px;border:1px solid var(--danger);border-radius:8px;font-size:.85rem"><b>⚠ データベースの容量が、${dbUsageMB}MB になりました</b><div style="color:var(--text3);font-size:.75rem;margin-top:4px">無料プランの上限は${DB_LIMIT_MB}MBです(超えると、新しい記録が保存できなくなります)。早めに、有料プランへの切り替えか、古いデータの整理を検討してください。</div></div>` : '') +
     sec('manual', '手入力された券', '写真から読み取らず、手で入力された券(なぜ手入力かを、メモに残せます)') +
-    sec('disc', '割引の券なのに、割引が反映されていない', '台帳に取引先販売の割引がある券で、記録の割引が違う・未設定のもの') +
+    sec('disc', '割引の券なのに、割引が反映されていない', '台帳に取引先販売の割引がある券で、記録の割引が違う・未設定のもの(店舗にPOSの修正を依頼し、直ったら「開く」で割引を設定します)') +
     sec('pos', 'お会計(POS)と合わない券', 'お会計のデータがある日で、同じ店舗・日・金額の会計が見つからない券') +
     `<div style="text-align:right"><button class="btn-small" onclick="closeStoreModal()">閉じる</button></div>`, 640);
 }
@@ -1659,8 +1663,8 @@ function openStoreEdit(id) {
     <label style="font-size:.78rem;color:var(--text3)">利用日</label><input id="se-date" type="date" value="${escH(String(l.used_date || '').slice(0, 10))}" style="${inp}">
     <label style="font-size:.78rem;color:var(--text3)">想定金額(円)</label><input id="se-amt" type="number" value="${l.expected_amount != null ? Number(l.expected_amount) : ''}" style="${inp}">
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input id="se-staff" type="checkbox" ${l.staff_discount ? 'checked' : ''} onchange="syncStaffAmount('${escH(l.ticket_number)}')"> スタッフ割(20%引き)<span style="color:var(--text3);font-size:.78rem">(チェックを変えると、金額も自動で変わります)</span></label>
-    <label style="font-size:.78rem;color:var(--text3)">取引先に販売した券の割引(想定金額は変わりません。割引額は、一覧に別に出ます)${(() => { const d = storeDiscInfo(l); return d.sug ? '(台帳:' + escH(d.sug.sold_to) + ')' : ''; })()}</label>
-    <select id="se-disc" style="${inp}">${(() => { const d = storeDiscInfo(l), cur = d.set != null ? d.set : (d.sug ? d.sug.rate : 0); return [[0, '割引なし(満額)'], [10, '10%OFF'], [20, '20%OFF']].map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join(''); })()}</select>
+    <label style="font-size:.78rem;color:var(--text3)">取引先に販売した券の割引(選ぶと、想定金額が割引後になります。店舗がPOSを直したあとに設定してください)${(() => { const d = storeDiscInfo(l); return d.sug ? '(台帳:' + escH(d.sug.sold_to) + ')' : ''; })()}</label>
+    <select id="se-disc" onchange="syncDiscAmount()" style="${inp}">${(() => { const d = storeDiscInfo(l), cur = d.set != null ? d.set : (d.sug ? d.sug.rate : 0); return [[0, '割引なし(満額)'], [10, '10%OFF'], [20, '20%OFF']].map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join(''); })()}</select>
     ${memoFieldsHtml(l, inp)}
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn-small" onclick="closeStoreModal()">やめる</button><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="saveStoreEdit(${Number(l.id)})">保存する</button></div>`);
 }
@@ -1678,6 +1682,14 @@ function syncStaffAmount(ticket) {
   if (!face || h === 'N') return;
   const staff = document.getElementById('se-staff').checked;
   document.getElementById('se-amt').value = staff ? Math.round(face * 0.8) : face;
+}
+// 取引先割引を選んだら、想定金額も、割引後(額面×(1−割引率))に合わせる。0%(割引なし)に戻すと、額面(スタッフ割なら80%)に戻る
+function syncDiscAmount() {
+  const t = normStoreTicket(document.getElementById('se-ticket').value);
+  const rate = Number(document.getElementById('se-disc').value) || 0;
+  const staff = document.getElementById('se-staff').checked;
+  const v = storeFaceAmount(t, rate, staff);
+  if (v != null) document.getElementById('se-amt').value = v;
 }
 async function saveStoreEdit(id) {
   const r = storeRows.find(x => Number(x.log.id) === Number(id));
@@ -2812,6 +2824,8 @@ async function rematchAllPending() {
 
 /* ==================== ページ2: POS取り込み ==================== */
 let posParsedRows = [];
+let posExistingRows = [];   // すでに入っている会計(id付き)
+let posDelRows = [];        // 修正で置き換わる、修正前の行(削除の対象)
 let posExistingKeys = new Map();   // キー → すでに入っている件数(同じ内容の会計が同日に複数あっても、件数で数える)
 let posAllSavedRows = [];
 let matchedPosKeys = new Map();
@@ -3031,6 +3045,18 @@ function markPosDup() {
     used.set(k, u + 1);
   });
 }
+// POSの修正の反映:CSVに入っている「店舗×日」について、すでに入っている行のうち、CSVに無いもの(=修正前の行・取り消された行)を、削除の対象にする
+function computePosDel() {
+  posDelRows = [];
+  const groups = new Set(posParsedRows.map(r => r.store_name + '|' + String(r.sale_date).slice(0, 10)));
+  const fileCnt = new Map(); posParsedRows.forEach(r => { const k = posMakeKey(r); fileCnt.set(k, (fileCnt.get(k) || 0) + 1); });
+  const seen = new Map();
+  posExistingRows.forEach(x => {
+    if (!groups.has(x.store_name + '|' + String(x.sale_date).slice(0, 10))) return;
+    const k = posMakeKey(x), u = seen.get(k) || 0; seen.set(k, u + 1);
+    if (u >= (fileCnt.get(k) || 0)) posDelRows.push(x);
+  });
+}
 function posMakeKey(r) { return `${r.store_name}|${r.card_type || ''}|${r.sale_date}|${r.sales_amount}|${r.customer_name || ''}`; }
 
 async function loadPosExistingAndPreview() {
@@ -3038,18 +3064,20 @@ async function loadPosExistingAndPreview() {
   document.getElementById('pos-preview-card').style.display = 'block';
   document.getElementById('pos-preview-tbody').innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text3)">既存データと照合中...</td></tr>';
   try {
-    const existing = await fetchAllPosSales(['store_name','card_type','sale_date','sales_amount','customer_name']);
+    const existing = await fetchAllPosSales(['id','store_name','card_type','sale_date','sales_amount','customer_name']);
+    posExistingRows = existing;
     posExistingKeys = new Map();
     existing.forEach(x => { const k = posMakeKey(x); posExistingKeys.set(k, (posExistingKeys.get(k) || 0) + 1); });
   } catch (e) {
     alert('既存データの取得に失敗しました: ' + e.message);
-    posExistingKeys = new Map();
+    posExistingKeys = new Map(); posExistingRows = [];
   }
   renderPosPreview();
 }
 
 function renderPosPreview() {
   markPosDup();
+  computePosDel();
   let dupCount = 0;
   const rowsHtml = posParsedRows.map(r => {
     const isDup = !!r._dup;
@@ -3063,19 +3091,31 @@ function renderPosPreview() {
       </tr>
     `;
   }).join('');
-  document.getElementById('pos-preview-tbody').innerHTML = rowsHtml;
+  const delHtml = posDelRows.map(x => `
+      <tr class="dup">
+        <td><span class="badge-dup" style="color:var(--danger)">削除(修正前)</span></td>
+        <td>${x.store_code || ''}</td><td>${x.store_name}</td><td>${x.card_type || ''}</td>
+        <td>¥${Number(x.sales_amount).toLocaleString()}</td><td></td>
+        <td>${String(x.sale_date).slice(0, 10)}</td><td>${x.customer_name || ''}</td>
+      </tr>`).join('');
+  document.getElementById('pos-preview-tbody').innerHTML = rowsHtml + delHtml;
   const newCount = posParsedRows.length - dupCount;
   document.getElementById('pos-stat-total').textContent = posParsedRows.length;
   document.getElementById('pos-stat-dup').textContent = dupCount;
   document.getElementById('pos-stat-new').textContent = newCount;
   document.getElementById('pos-upsert-count').textContent = newCount;
-  document.getElementById('pos-upsert-btn').disabled = newCount === 0;
+  document.getElementById('pos-stat-del').textContent = posDelRows.length;
+  document.getElementById('pos-del-wrap').style.display = posDelRows.length ? '' : 'none';
+  document.getElementById('pos-del-count').textContent = posDelRows.length;
+  document.getElementById('pos-upsert-btn').disabled = newCount === 0 && posDelRows.length === 0;
 }
 
 document.getElementById('pos-upsert-btn').addEventListener('click', async () => {
-  markPosDup();
+  markPosDup(); computePosDel();
   const newRows = posParsedRows.filter(r => !r._dup).map(r => { const { _dup, ...o } = r; return o; });
-  if (newRows.length === 0) return;
+  const delRows = posDelRows.slice();
+  if (newRows.length === 0 && delRows.length === 0) return;
+  if (delRows.length && !confirm(`POSの修正を反映します。\n\n・新しい行を追加: ${newRows.length}件\n・修正前の行を削除: ${delRows.length}件\n\n削除される行は、プレビューの「削除(修正前)」の行です。よろしいですか?`)) return;
   const upsertBtn = document.getElementById('pos-upsert-btn');
   upsertBtn.disabled = true;
   upsertBtn.textContent = '取り込み中...';
@@ -3110,7 +3150,21 @@ document.getElementById('pos-upsert-btn').addEventListener('click', async () => 
     progressFill.style.width = pct + '%';
     progressText.textContent = `${i + batch.length} / ${newRows.length} 件処理済み`;
   }
-  progressText.textContent = `完了しました(成功: ${done}件 / 失敗: ${errCount}件)`;
+  // 追加がすべて成功したときだけ、修正前の行を削除する(途中で失敗しても、元の行は残る)
+  let delDone = 0, delErr = 0;
+  if (delRows.length && errCount === 0) {
+    for (let i = 0; i < delRows.length; i += 100) {
+      const ids = delRows.slice(i, i + 100).map(x => Number(x.id)).join(',');
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/pos_sales?id=in.(${ids})`, { method: 'DELETE', headers: sbHeaders({ 'Prefer': 'return=minimal' }) });
+        if (!res.ok) { delErr += Math.min(100, delRows.length - i); logBox.innerHTML += `<div class="err-line">✗ 修正前の行の削除: エラー (${res.status})</div>`; }
+        else { delDone += Math.min(100, delRows.length - i); logBox.innerHTML += `<div class="ok-line">✓ 修正前の行を${Math.min(100, delRows.length - i)}件削除</div>`; }
+      } catch (e) { delErr += Math.min(100, delRows.length - i); logBox.innerHTML += `<div class="err-line">✗ 修正前の行の削除: ${e.message}</div>`; }
+    }
+  } else if (delRows.length) {
+    logBox.innerHTML += `<div class="err-line">追加に失敗があったため、修正前の行の削除は行っていません(もう一度、同じファイルを読み込んでください)</div>`;
+  }
+  progressText.textContent = `完了しました(追加 成功: ${done}件 / 失敗: ${errCount}件${delRows.length ? ' ・修正前の行を削除: ' + delDone + '件' + (delErr ? '(失敗' + delErr + '件)' : '') : ''})`;
   upsertBtn.textContent = '完了しました';
   // 取り込みが成功したら、要確認の券を自動で再照合する(ボタンを押す手間をなくす)
   // (旧システムの「要確認」の自動再照合は、やめました)
@@ -3140,14 +3194,14 @@ async function autoRematchAfterPosImport(progressText, logBox) {
 }
 
 document.getElementById('pos-reset-btn').addEventListener('click', () => {
-  posParsedRows = []; posExistingKeys = new Map();
+  posParsedRows = []; posExistingKeys = new Map(); posExistingRows = []; posDelRows = [];
   document.getElementById('pos-preview-card').style.display = 'none';
   document.getElementById('pos-filename').textContent = '';
   posFileInput.value = '';
   document.getElementById('pos-progress-wrap').style.display = 'none';
   document.getElementById('pos-log-box').style.display = 'none';
   document.getElementById('pos-upsert-btn').disabled = false;
-  document.getElementById('pos-upsert-btn').innerHTML = '新規<span id="pos-upsert-count">0</span>件をSupabaseに取り込む';
+  document.getElementById('pos-upsert-btn').innerHTML = '新規<span id="pos-upsert-count">0</span>件をSupabaseに取り込む<span id="pos-del-wrap" style="display:none">・修正前の行<span id="pos-del-count">0</span>件を削除</span>';
 });
 
 async function fetchAllPosSales(selectCols) {
