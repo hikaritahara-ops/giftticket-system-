@@ -218,10 +218,19 @@
 
       <details class="manual" id="manual">
         <summary>うまく読み取れないとき:番号を手で入力する</summary>
+        <div id="manual-gate" class="msg ng" style="display:none"></div>
+        <div id="manual-body">
         <input id="ticket" type="text" inputmode="latin" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="A0042165">
-        <label style="margin-top:10px">手入力する理由(必ず書いてください)</label>
-        <input id="manual-reason" type="text" autocomplete="off" maxlength="60" placeholder="例:写真が不鮮明で、読み取れなかった">
-        <div class="tip" id="reason-hint" style="display:none;color:var(--warn,#f59e0b)">手入力の理由を書くと、記録できます。</div>
+        <label style="margin-top:10px">手入力する理由(必ず選んでください)</label>
+        <select id="manual-reason-sel">
+          <option value="">理由を選んでください</option>
+          <option value="撮り直しても読み取れなかった">撮り直しても読み取れなかった</option>
+          <option value="券が汚れ・破れ・折れで読めない">券が汚れ・破れ・折れで読めない</option>
+          <option value="その他">その他(内容を書く)</option>
+        </select>
+        <input id="manual-reason" type="text" autocomplete="off" maxlength="60" placeholder="内容を書いてください(例:券が濡れて文字がにじんでいる)" style="display:none;margin-top:6px">
+        <div class="tip" id="reason-hint" style="display:none;color:var(--warn,#f59e0b)">手入力の理由を選ぶと、記録できます。</div>
+        </div>
       </details>
 
       <div id="confirm-box"></div>
@@ -404,6 +413,7 @@ async function setupApp() {
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
   $('used-date').addEventListener('change', () => { checked = null; runCheck(); loadDayTotals(); });
   $('manual-reason').addEventListener('input', updateButton);
+  $('manual-reason-sel').addEventListener('change', updateButton);
   $('ticket').addEventListener('input', () => {
     const v = normalizeTicket($('ticket').value);
     if ($('ticket').value !== v) $('ticket').value = v;
@@ -413,6 +423,7 @@ async function setupApp() {
 }
 function setTicket(v, method, fromInput) {
   if (!fromInput) $('ticket').value = v;
+  if (method === '撮影読取' && v) gHadAuto = true;
   inputMethod = method;
   checked = null;
   $('check-area').replaceChildren();
@@ -435,13 +446,99 @@ function updateExpect() {
 // 手入力のときは、理由(2文字以上)を必ず書いてもらう
 function reasonOK(method, reason) { return method !== '手入力' || String(reason || '').trim().length >= 2; }
 function reasonNote(method, reason) { return method === '手入力' ? '手入力の理由: ' + String(reason || '').trim() : null; }
+// 理由は選択式。「その他」だけ、内容を書いてもらう(内容が2文字未満なら、空=未入力とみなす)
+function reasonValue(sel, txt) {
+  if (!sel) return '';
+  if (sel !== 'その他') return sel;
+  const t = String(txt || '').replace(/\s*\/\s*/g, ' ').trim();
+  return t.length >= 2 ? 'その他: ' + t : '';
+}
+const manualReasonText = () => reasonValue($('manual-reason-sel').value, $('manual-reason').value);
+// 手入力は、撮り直しても読み取れなかったときだけ。1回目に読み取れなかったときは、先に撮り直してもらう
+let gFailCount = 0, gFailFile = null, gForced = false, gHadAuto = false;
+const gateOpen = () => gFailCount >= 2 || gForced || gHadAuto;
+function updateManualGate() {
+  const open = gateOpen();
+  $('manual-body').style.display = open ? '' : 'none';
+  const g = $('manual-gate');
+  if (open) { g.style.display = 'none'; g.replaceChildren(); }
+  else {
+    g.style.display = '';
+    const nodes = [];
+    if (gFailCount === 0) nodes.push(el('div', { textContent: '先に「📷 券番号を撮影する」で撮影してください。自動で読み取れなかったときだけ、手で入力できます。' }));
+    else {
+      nodes.push(el('div', { style: 'font-weight:700', textContent: '⚠ 読み取れませんでした。先に、撮り直してください。' }));
+      nodes.push(el('div', { textContent: '券の右側の下にある発券番号だけが、くっきり大きく写るように、近づいて撮ってください。(券全体を写す必要はありません)' }));
+      const b = el('button', { type: 'button', className: 'link', textContent: '撮り直せない場合はこちら(理由を書いて手入力)', style: 'display:block;margin-top:8px' });
+      b.addEventListener('click', () => { gForced = true; updateButton(); });
+      nodes.push(b);
+    }
+    g.replaceChildren(...nodes);
+  }
+  const sel = $('manual-reason-sel');
+  if (gForced && gFailCount < 2) { sel.value = 'その他'; sel.disabled = true; } else sel.disabled = false;
+  $('manual-reason').style.display = sel.value === 'その他' ? '' : 'none';
+}
 function updateButton() {
   updateExpect();
-  { const need = inputMethod === '手入力' && TICKET_RE.test($('ticket').value) && !reasonOK(inputMethod, $('manual-reason').value); $('reason-hint').style.display = need ? '' : 'none'; }
+  updateManualGate();
+  { const need = inputMethod === '手入力' && TICKET_RE.test($('ticket').value) && !reasonOK(inputMethod, manualReasonText()); $('reason-hint').style.display = need ? '' : 'none'; }
   const v = $('ticket').value;
-  const ok = !!(TICKET_RE.test(v) && $('store').value && yDateOK($('used-date').value) && checked && checked.ready && reasonOK(inputMethod, $('manual-reason').value));
+  const ok = !!(TICKET_RE.test(v) && $('store').value && yDateOK($('used-date').value) && checked && checked.ready && reasonOK(inputMethod, manualReasonText()) && (inputMethod !== '手入力' || gateOpen()));
   $('btn-record').disabled = !ok;
   $('btn-record-next').disabled = !ok;
+}
+
+
+/* ---------- 枠つきカメラ(いまは、管理部のIDだけ。店舗のIDは、これまでどおり、スマホのカメラ) ---------- */
+function frameCamera(kind, onFile, nativeInput) {
+  const yutai = kind === 'yutai';
+  const ASPECT = yutai ? 2.6 : 3.2;                 // 枠の、横÷縦
+  const ov = el('div', { style: 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column' });
+  const stage = el('div', { style: 'position:relative;flex:1;min-height:0;overflow:hidden' });
+  const video = el('video', { autoplay: true, muted: true, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover' });
+  video.setAttribute('playsinline', ''); video.muted = true;
+  const guide = el('div', { style: 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:90%;border:3px solid #22c55e;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:none' });
+  guide.style.aspectRatio = String(ASPECT);
+  const cap = el('div', { style: 'position:absolute;left:0;right:0;top:12px;text-align:center;color:#fff;font-weight:700;font-size:1rem;padding:0 12px;text-shadow:0 1px 3px #000', textContent: yutai ? '黒い枠の中の「KH26-○○○○○」を、緑の枠に合わせてください' : '券の右下の「発券番号」を、緑の枠に合わせてください' });
+  const msg = el('div', { style: 'position:absolute;left:12px;right:12px;bottom:12px;color:#fff;text-align:center;font-size:.9rem' });
+  stage.append(video, guide, cap, msg);
+  const bar = el('div', { style: 'display:flex;gap:10px;padding:12px;background:#111;align-items:center' });
+  const bCancel = el('button', { type: 'button', textContent: 'やめる', style: 'flex:1;padding:16px;border-radius:12px;border:0;background:#374151;color:#fff;font-size:1rem' });
+  const bShot = el('button', { type: 'button', textContent: '📷 撮影', style: 'flex:2;padding:16px;border-radius:12px;border:0;background:#16a34a;color:#fff;font-size:1.15rem;font-weight:700' });
+  const bNative = el('button', { type: 'button', textContent: 'スマホのカメラで撮る', style: 'flex:1;padding:16px;border-radius:12px;border:0;background:#1f2937;color:#fff;font-size:.8rem' });
+  bar.append(bCancel, bShot, bNative);
+  ov.append(stage, bar);
+  document.body.append(ov);
+  let stream = null;
+  const close = () => { try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} ov.remove(); };
+  bCancel.addEventListener('click', close);
+  bNative.addEventListener('click', () => { close(); nativeInput.click(); });
+  bShot.addEventListener('click', () => {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) { msg.textContent = 'カメラの準備中です。少し待ってから、もう一度押してください。'; return; }
+    const cr = stage.getBoundingClientRect(), gr = guide.getBoundingClientRect();
+    const scale = Math.max(cr.width / vw, cr.height / vh);
+    const ox = (vw * scale - cr.width) / 2, oy = (vh * scale - cr.height) / 2;
+    // 緑の枠の位置を、写真の上の位置に直す。まわりに少し(枠の幅の12%)余白をつける
+    let x = (gr.left - cr.left + ox) / scale, y = (gr.top - cr.top + oy) / scale, w = gr.width / scale, h = gr.height / scale;
+    const mx = w * 0.12, my = h * 0.25;
+    x = Math.max(0, x - mx); y = Math.max(0, y - my); w = Math.min(vw - x, w + mx * 2); h = Math.min(vh - y, h + my * 2);
+    const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
+    c.getContext('2d').drawImage(video, x, y, w, h, 0, 0, c.width, c.height);
+    c.toBlob(b => {
+      if (!b) { msg.textContent = '撮影に失敗しました。もう一度、押してください。'; return; }
+      const f = new File([b], 'frame_' + Date.now() + '.jpg', { type: 'image/jpeg' });
+      close(); onFile(f);
+    }, 'image/jpeg', 0.92);
+  });
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+    .then(st => { stream = st; video.srcObject = st; video.play().catch(() => {}); })
+    .catch(() => { msg.textContent = 'カメラを使えませんでした。「スマホのカメラで撮る」を押してください。'; bShot.disabled = true; bShot.style.opacity = '.4'; });
+}
+function openCam(kind, onFile, nativeInput) {
+  if (!myStore && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) frameCamera(kind, onFile, nativeInput);
+  else nativeInput.click();
 }
 
 /* 券番号の確認(発券データ・重複) */
@@ -462,11 +559,12 @@ async function runCheck() {
   if (isNumOnly(t)) {
     nodes.push(el('div', { className: 'msg', textContent: 'アルファベットのない番号は、プラチナムペント4時間(ペア)の券です(¥194,000)。番号を、写真と見比べてください。' }));
   } else if (!issued) {
-    if (head !== 'M' && head !== 'N') nodes.push(el('div', { className: 'msg warn', textContent: '⚠ 発券データにない番号です。打ち間違いを確認してください。' }));
+    // 発券データにない番号は、カメラで読み取れたものなら、店舗には何も出さず、そのまま記録できる(管理画面の通知に出る)。手で入力した番号だけ、打ち間違いを確認してもらう
+    if (head !== 'M' && head !== 'N' && inputMethod === '手入力') nodes.push(el('div', { className: 'msg warn', textContent: '⚠ 発券データにない番号です。打ち間違いを確認してください。' }));
   }
   const dups = [];
   (logR.data || []).forEach(r => dups.push(`${r.used_date} ${r.store_name}`));
-  let needConfirm = !issued && !isNumOnly(t) && !(head === 'M' || head === 'N');
+  let needConfirm = !issued && !isNumOnly(t) && !(head === 'M' || head === 'N') && inputMethod === '手入力';
   if (dups.length) {
     needConfirm = true;
     nodes.push(el('div', { className: 'msg ng', textContent: '⚠ すでに記録があります:' + dups.join(' / ') }));
@@ -488,7 +586,7 @@ function buildRow() {
   const t = normalizeTicket($('ticket').value);
   if (!TICKET_RE.test(t) || !checked || !checked.ready) return null;
   const notes = [];
-  const rn = reasonNote(inputMethod, $('manual-reason').value); if (rn) notes.push(rn);
+  const rn = reasonNote(inputMethod, manualReasonText()); if (rn) notes.push(rn);
   if (!checked.issued) notes.push('発券データなし');
   if (checked.dup) notes.push('重複の確認済み');
   if (t[0] === 'M') notes.push('マグマルーム60分');
@@ -499,12 +597,14 @@ function buildRow() {
     input_method: inputMethod, note: notes.join(' / ') || null,
     staff_discount: $('staff-disc').checked, expected_amount: expectedAmount(),
     created_by: session && session.user ? session.user.email : null,
-    _photo: currentPhoto
+    _photo: currentPhoto,
+    _photoPrev: (inputMethod === '手入力' && gFailFile && gFailFile !== currentPhoto) ? gFailFile : null   // 手入力のときは、最初の(読み取れなかった)写真も残す
   };
 }
 function resetForNext() {
   currentPhoto = null;
-  $('ticket').value = ''; $('manual-reason').value = ''; checked = null; inputMethod = '手入力';
+  gFailCount = 0; gFailFile = null; gForced = false; gHadAuto = false;
+  $('ticket').value = ''; $('manual-reason').value = ''; $('manual-reason-sel').value = ''; checked = null; inputMethod = '手入力';
   $('staff-disc').checked = false; clearConfirm();
   $('big-no').textContent = '— — — — — — — —';
   $('ocr-area').replaceChildren();
@@ -535,8 +635,18 @@ async function uploadPhoto(file, usedDate, ticket) {
   return { path: null, err: lastErr || '原因不明' };
 }
 async function saveRow(row) {
-  const { _photo, ...rec0 } = row;
+  const { _photo, _photoPrev, ...rec0 } = row;
   const rec = Object.assign({}, rec0);
+  if (_photoPrev) {
+    const up0 = await uploadPhoto(_photoPrev, rec.used_date, rec.ticket_number + '_first');
+    if (up0.path) rec.photo_path_prev = up0.path;
+    else {
+      row._why = '最初の写真の保存に失敗: ' + up0.err;
+      if (!failed.some(f => f.ticket_number === row.ticket_number)) failed.push(row);
+      renderFailed();
+      return false;
+    }
+  }
   if (_photo) {
     const up = await uploadPhoto(_photo, rec.used_date, rec.ticket_number);
     if (up.path) rec.photo_path = up.path;
@@ -587,7 +697,7 @@ function askConfirm(mode) {
     yes.disabled = true; no.disabled = true; only.disabled = true;
     if (m === 'next') {
       resetForNext();
-      $('cam-file').click();   // 押した直後に、カメラを開く
+      openCam('gift', handlePhoto, $('cam-file'));   // 押した直後に、カメラを開く
       saveRow(row).then(ok => { if (ok) showMsg($('check-area'), 'ok', `✓ ${row.ticket_number} を記録しました`); });
     } else {
       resetForNext();
@@ -681,15 +791,19 @@ async function getWorker() {
   }
   return ocrWorker;
 }
-$('btn-cam').addEventListener('click', () => $('cam-file').click());
+$('btn-cam').addEventListener('click', () => openCam('gift', handlePhoto, $('cam-file')));
 $('btn-pick').addEventListener('click', () => $('pick-file').click());
 const onPhoto = async (ev) => {
   const inp = ev.target;
   const f = inp.files[0];
   inp.value = '';
   if (!f) return;
+  await handlePhoto(f);
+};
+const handlePhoto = async (f) => {
   const area = $('ocr-area');
   currentPhoto = f;
+  gHadAuto = false;
   setTicket('', '手入力');
   showMsg(area, 'ok', '読み取り中...(初回は少し時間がかかります)');
   try {
@@ -697,7 +811,10 @@ const onPhoto = async (ev) => {
     const { votes, valid, issuedAlt } = await giftVotes(f, worker, area, (m) => showMsg(area, 'ok', m));
     const all = [...votes.keys()];
     if (!all.length) {
-      showMsg(area, 'warn', '番号が読み取れませんでした。券の右側の下にある発券番号だけが、くっきり大きく写るように、近づいて撮り直してください。(券全体を写す必要はありません)それでも読み取れないときは、下の「手で入力する」を使ってください。');
+      gFailCount++; if (!gFailFile) gFailFile = f;
+      if (gFailCount < 2) showMsg(area, 'ng', '⚠ 番号が読み取れませんでした。先に、撮り直してください。券の右側の下にある発券番号だけが、くっきり大きく写るように、近づいて撮ります。(券全体を写す必要はありません)');
+      else { showMsg(area, 'warn', '撮り直しても読み取れませんでした。下の「番号を手で入力する」を開いて、番号と理由を入力してください。(最初の写真と、撮り直した写真の2枚が残ります)'); $('manual').open = true; }
+      updateButton();
       return;
     }
     // 候補を並べる:発券データにある番号 → 読めた回数の多い順
@@ -969,8 +1086,9 @@ function refreshRow(r) {
   else if (!r.dateOk) { kind = 'warn'; text = '利用日を、写真と見比べて、「日付OK」にチェックしてください。(最初の日付は、写真の日付を仮に入れています)'; }
   else {
     const amt = amountFor(r.ticket, r.ncourse, r.staff, r.pcourse);
-    kind = (r.issued === false) ? 'warn' : 'ok';
-    text = (r.issued === false ? '⚠ 発券データに無い番号です。 ' : '✓ ') + (amt != null ? `想定金額 ¥${amt.toLocaleString()}` + (r.staff ? '(スタッフ割)' : '') : '');
+    const warnIss = r.issued === false && r.method === '手入力';     // カメラで読み取れた番号は、発券データに無くても、店舗には警告を出さない
+    kind = warnIss ? 'warn' : 'ok';
+    text = (warnIss ? '⚠ 発券データに無い番号です。打ち間違いを確認してください。 ' : '✓ ') + (amt != null ? `想定金額 ¥${amt.toLocaleString()}` + (r.staff ? '(スタッフ割)' : '') : '');
   }
   e.st.className = 'st ' + kind; e.st.textContent = text;
 }
@@ -1162,18 +1280,24 @@ function ySyncStores() {
 }
 
 const yLenOK = (r) => !!r.ticket && yLens.includes((r.ticket.split('-')[1] || '').length);
-function yRowReady(r) { return Y_RE.test(r.ticket) && (r.auto || String(r.reason || '').trim().length >= 2) && yLenOK(r) && !!r.date && yDateOK(r.date) && !r.dup && !r.done && !r.prior; }
+function yRowReady(r) { return Y_RE.test(r.ticket) && (r.auto || ((r.hadAuto || r.canManual) && String(r.reason || '').trim().length >= 2)) && yLenOK(r) && !!r.date && yDateOK(r.date) && !r.dup && !r.done && !r.prior; }
 function yRefresh() {
   const seen = new Map();
   yRows.forEach(r => { r.dup = false; if (r.ticket) seen.set(r.ticket, (seen.get(r.ticket) || 0) + 1); });
   yRows.forEach(r => { if (r.ticket && seen.get(r.ticket) > 1) r.dup = true; });
   yRows.forEach(r => {
-    { const man = !r.auto && !r.busy && !r.done; r.e.rlab.style.display = man ? '' : 'none'; r.e.rin.style.display = man ? '' : 'none'; }
+    { const showNum = r.auto || r.hadAuto || r.canManual || r.done;
+      r.e.nlab.style.display = showNum ? '' : 'none'; r.e.yline.style.display = showNum ? '' : 'none';
+      const man = !r.auto && !r.busy && !r.done && showNum; r.e.rwrap.style.display = man ? '' : 'none';
+      const needRetake = !!r.ocrFail && !r.auto && !r.hadAuto && !r.canManual && !r.busy && !r.done;
+      r.e.rtk.style.display = needRetake ? '' : 'none'; r.e.rforce.style.display = needRetake ? '' : 'none';
+      r.e.rsel.disabled = !!r.noRetake; r.e.rin.style.display = r.e.rsel.value === 'その他' ? '' : 'none'; }
     let kind = 'ok', text = '✓ 記録できます';
     if (r.done) { kind = 'ok'; text = '✓ 記録しました'; }
     else if (r.err) { kind = 'ng'; text = r.err; }
-    else if (r.busy && !r.ticket) { kind = 'warn'; text = '券番号を読み取り中です...(手で入力してもかまいません)'; }
-    else if (!r.ticket) { kind = 'warn'; text = r.ocrFail ? '自動で読み取れませんでした。番号の部分だけが、くっきり大きく写るように、撮り直してください。撮り直せないときは、写真を見て、KHのあとの数字だけを入力してください。' : '写真を見て、KHのあとの数字を入力してください。'; }
+    else if (r.busy && !r.ticket) { kind = 'warn'; text = '券番号を読み取り中です...'; }
+    else if (!r.ticket && r.ocrFail && !r.canManual && !r.hadAuto) { kind = 'ng'; text = '⚠ 読み取れませんでした。先に、撮り直してください。黒い枠の中の「KH26-○○○○○」だけが、くっきり大きく写るように、近づいて撮ります。'; }
+    else if (!r.ticket) { kind = 'warn'; text = r.ocrFail ? '撮り直しても読み取れませんでした。写真を見て、KHのあとの数字だけを入力してください。(最初の写真と、撮り直した写真の2枚が残ります)' : '写真を見て、KHのあとの数字を入力してください。'; }
     else if (!Y_RE.test(r.ticket)) { kind = 'ng'; text = '券番号は、KHのあとの数字だけを入力してください。'; }
     else if (r.prior) { kind = 'ng'; text = '⚠ ' + r.prior + '(重複のため、記録できません)'; }
     else if (r.dup) { kind = 'ng'; text = '⚠ 同じ番号が、この一覧に2枚あります。'; }
@@ -1356,15 +1480,26 @@ function yMakeRow(file) {
   const st = el('div', { className: 'st warn' });
   const rm = el('button', { type: 'button', className: 'rm', textContent: 'この写真を一覧から外す' });
   const box = el('div', { className: 'brow' }, [img, el('label', { textContent: '券番号(KHのあとの数字)' }), el('div', { className: 'yline' }, [pre, tin]), el('label', { textContent: '日付(写真の撮影日を、仮に入れています)' }), din, st, rm]);
-  const rin = el('input', { type: 'text', className: 'bt', placeholder: '例:写真が不鮮明で、読み取れなかった', maxLength: 60, autocomplete: 'off' });
-  const rlab = el('label', { textContent: '手入力する理由(必ず書いてください)' });
-  box.insertBefore(rlab, rm); box.insertBefore(rin, rm);
-  const r = { file, ticket: '', yy: yy0, date: din.value, box, e: { tin, din, st, pre, rin, rlab }, url, busy: true, auto: false, dateNote: '', reason: '' };
-  rin.addEventListener('input', () => { r.reason = rin.value; yRefresh(); });
+  const nlab = box.children[1], yline = box.children[2];
+  const rsel = el('select', { className: 'bt' }, [['', '理由を選んでください'], ['撮り直しても読み取れなかった', '撮り直しても読み取れなかった'], ['券が汚れ・破れ・折れで読めない', '券が汚れ・破れ・折れで読めない'], ['その他', 'その他(内容を書く)']].map(o => el('option', { value: o[0], textContent: o[1] })));
+  const rin = el('input', { type: 'text', className: 'bt', placeholder: '内容を書いてください(例:券が濡れて文字がにじんでいる)', maxLength: 60, autocomplete: 'off', style: 'display:none;margin-top:6px' });
+  const rlab = el('label', { textContent: '手入力する理由(必ず選んでください)' });
+  const rwrap = el('div', {}, [rlab, rsel, rin]);
+  const rfile = el('input', { type: 'file', accept: 'image/*', className: 'hidden' }); rfile.setAttribute('capture', 'environment');
+  const rtk = el('button', { type: 'button', className: 'rec', textContent: '📷 この券を撮り直す', style: 'margin-top:8px;display:none' });
+  const rforce = el('button', { type: 'button', className: 'link', textContent: '撮り直せない場合はこちら(理由を書いて手入力)', style: 'display:none;margin:8px auto 0' });
+  const img0 = img;
+  box.insertBefore(rwrap, rm); box.insertBefore(rtk, rm); box.insertBefore(rforce, rm); box.append(rfile);
+  const r = { file, ticket: '', yy: yy0, date: din.value, box, e: { tin, din, st, pre, rin, rlab, rsel, rwrap, nlab, yline, rtk, rforce, img: img0 }, url, busy: true, auto: false, dateNote: '', reason: '' };
+  const upReason = () => { r.reason = reasonValue(rsel.value, rin.value); yRefresh(); };
+  rin.addEventListener('input', upReason); rsel.addEventListener('change', upReason);
+  rtk.addEventListener('click', () => openCam('yutai', (f) => yRetake(r, f), rfile));
+  rfile.addEventListener('change', (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) yRetake(r, f); });
+  rforce.addEventListener('click', () => { r.noRetake = true; r.canManual = true; rsel.value = 'その他'; upReason(); });
   let tmr = null;
   const setNum = (yy, num, auto) => {
     r.yy = yy; pre.textContent = `KH${yy}-`; tin.value = num;
-    r.ticket = num ? `KH${yy}-${num}` : ''; r.auto = !!auto; r.err = ''; r.prior = null; yRefresh();
+    r.ticket = num ? `KH${yy}-${num}` : ''; r.auto = !!auto; if (auto && num) r.hadAuto = true; r.err = ''; r.prior = null; yRefresh();
     clearTimeout(tmr);
     if (Y_RE.test(r.ticket)) { const v = r.ticket; tmr = setTimeout(async () => {      // すでに記録されていないかを、先に確認する
       const { data } = await sb.from('yutai_usage_log').select('store_name,used_date').eq('ticket_number', v).limit(1);
@@ -1390,6 +1525,20 @@ function yMakeRow(file) {
     if (res && !r.ticket) setNum(res.yy, res.num, true); else { r.ocrFail = !res; yRefresh(); }
   }).catch(() => { r.busy = false; r.ocrFail = true; yRefresh(); });
   return r;
+}
+// 読み取れなかった券を、撮り直す(最初の写真も、記録に残す)
+function yRetake(r, f) {
+  if (r.done || r.busy) return;
+  if (!r.firstFail) r.firstFail = r.file;
+  try { URL.revokeObjectURL(r.url); } catch (e) {}
+  r.file = f; r.url = URL.createObjectURL(f); r.e.img.src = r.url;
+  r.retaken = true; r.busy = true; r.ocrFail = false; r.auto = false; r.hadAuto = false; r.ticket = ''; r.e.tin.value = ''; r.err = '';
+  yRefresh();
+  yOcr(f).then(res => {
+    r.busy = false;
+    if (res) r.setNum(res.yy, res.num, true);
+    else { r.ocrFail = true; r.canManual = true; yRefresh(); }     // 撮り直しても読めなかったときだけ、手入力できる
+  }).catch(() => { r.busy = false; r.ocrFail = true; r.canManual = true; yRefresh(); });
 }
 function yAddFiles(filesIn) {
   const files = [...filesIn].filter(f => /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || ''));
@@ -1443,7 +1592,7 @@ $('tab-gift').addEventListener('click', () => setMode('gift'));
 $('tab-yutai').addEventListener('click', () => setMode('yutai'));
 $('y-store').addEventListener('change', () => { $('store').value = $('y-store').value; safeSet('scan_store', $('y-store').value); loadYutaiTotals(); loadRecent(); });
 $('y-date').addEventListener('change', () => { yRows.forEach(r => { if (!r.done) { r.date = $('y-date').value; r.e.din.value = r.date; } }); yRefresh(); loadYutaiTotals(); });
-$('y-cam').addEventListener('click', () => $('y-cam-file').click());
+$('y-cam').addEventListener('click', () => openCam('yutai', (f) => yAddFiles([f]), $('y-cam-file')));
 $('y-pick').addEventListener('click', () => $('y-pick-file').click());
 $('y-cam-file').addEventListener('change', (ev) => { const fl = [...ev.target.files]; ev.target.value = ''; if (fl.length) yAddFiles(fl); });
 $('y-pick-file').addEventListener('change', (ev) => { const fl = [...ev.target.files]; ev.target.value = ''; if (fl.length) yAddFiles(fl); });
@@ -1466,9 +1615,14 @@ $('y-save').addEventListener('click', () => {
       r.e.st.className = 'st warn'; r.e.st.textContent = '保存中...';
       const up = await yUploadPhoto(r.file, r.date, r.ticket);
       if (!up.path) { r.err = '写真の保存に失敗しました(' + up.err + ')。もう一度、記録を押してください。'; continue; }
+      let prevPath = null;
+      if (!r.auto && r.firstFail && r.firstFail !== r.file) {      // 手入力のときは、最初の(読み取れなかった)写真も残す
+        if (!r.prevPath) { const u0 = await yUploadPhoto(r.firstFail, r.date, r.ticket + '_first'); if (!u0.path) { r.err = '最初の写真の保存に失敗しました(' + u0.err + ')。もう一度、記録を押してください。'; continue; } r.prevPath = u0.path; }
+        prevPath = r.prevPath;
+      }
       const { error } = await sb.from('yutai_usage_log').insert({
         ticket_number: r.ticket, store_name: store, used_date: r.date, course: '優待券',
-        input_method: r.auto ? '撮影読取' : '手入力', photo_path: up.path, created_by: by,
+        input_method: r.auto ? '撮影読取' : '手入力', photo_path: up.path, photo_path_prev: prevPath, created_by: by,
         note: r.auto ? null : '手入力の理由: ' + String(r.reason || '').trim()
       });
       if (error) {
