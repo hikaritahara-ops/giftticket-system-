@@ -700,7 +700,7 @@
         </table>
       </div>
       <div style="margin-top:1.2rem;display:flex;gap:10px;align-items:center">
-        <button class="btn" id="pos-upsert-btn">新規<span id="pos-upsert-count">0</span>件をSupabaseに取り込む<span id="pos-del-wrap" style="display:none">・修正前の行<span id="pos-del-count">0</span>件を削除</span></button>
+        <button class="btn" id="pos-upsert-btn">【データ取り込み】<span style="display:none"><span id="pos-upsert-count">0</span><span id="pos-del-wrap"><span id="pos-del-count">0</span></span></span></button>
         <button class="btn btn-secondary" id="pos-reset-btn">リセット</button>
       </div>
       <div class="progress-wrap" id="pos-progress-wrap">
@@ -3090,10 +3090,22 @@ function computePosDel() {
   const groups = new Set(posParsedRows.map(gk));
   const fileCnt = new Map(); posParsedRows.forEach(r => { const k = posMakeKey(r); fileCnt.set(k, (fileCnt.get(k) || 0) + 1); });
   const seen = new Map();
+  const stale = [];
   posExistingRows.forEach(x => {
     if (!groups.has(gk(x))) return;
     const k = posMakeKey(x), u = seen.get(k) || 0; seen.set(k, u + 1);
-    if (u >= (fileCnt.get(k) || 0)) posDelRows.push(x);
+    if (u >= (fileCnt.get(k) || 0)) stale.push(x);
+  });
+  // 安全のため:消すのは、「同じ店舗・同じカード種別・同じ日」で、新しく入る行(=修正後の行)と入れ替わる分だけ。
+  // 新しい行より多くは消さない(CSVが一部だけのときに、大量に消えるのを防ぐ)。お客様名が同じものを先に入れ替える
+  const newBy = new Map(), newNames = new Map();
+  posParsedRows.filter(r => !r._dup).forEach(r => { const g = gk(r); newBy.set(g, (newBy.get(g) || 0) + 1); const nk = g + '|' + (r.customer_name || ''); newNames.set(nk, (newNames.get(nk) || 0) + 1); });
+  const byG = new Map(); stale.forEach(x => { const g = gk(x); if (!byG.has(g)) byG.set(g, []); byG.get(g).push(x); });
+  byG.forEach((list, g) => {
+    // お客様名が、新しい行にもある行だけ(=金額などが直った同じ会計)を、入れ替えの対象にする
+    const left = new Map(newNames);
+    let room = newBy.get(g) || 0;
+    list.forEach(x => { const nk = g + '|' + (x.customer_name || ''); if (room > 0 && (left.get(nk) || 0) > 0) { left.set(nk, left.get(nk) - 1); room--; posDelRows.push(x); } });
   });
 }
 function posMakeKey(r) { return `${r.store_name}|${r.card_type || ''}|${r.sale_date}|${r.sales_amount}|${r.customer_name || ''}`; }
@@ -3154,7 +3166,7 @@ document.getElementById('pos-upsert-btn').addEventListener('click', async () => 
   const newRows = posParsedRows.filter(r => !r._dup).map(r => { const { _dup, ...o } = r; return o; });
   const delRows = posDelRows.slice();
   if (newRows.length === 0 && delRows.length === 0) return;
-  if (delRows.length && !confirm(`POSの修正を反映します。\n\n・新しい行を追加: ${newRows.length}件\n・修正前の行を削除: ${delRows.length}件\n\n削除される行は、プレビューの「削除(修正前)」の行です。よろしいですか?`)) return;
+  if (!confirm(`データを取り込みます。\n\n・新しい行・修正された行を追加: ${newRows.length}件\n・そのうち、修正前の行を入れ替え(削除): ${delRows.length}件\n\n変更のない行(重複)は、そのままです。削除される行は、プレビューの「削除(修正前)」の行です。よろしいですか?`)) return;
   const upsertBtn = document.getElementById('pos-upsert-btn');
   upsertBtn.disabled = true;
   upsertBtn.textContent = '取り込み中...';
@@ -3240,7 +3252,7 @@ document.getElementById('pos-reset-btn').addEventListener('click', () => {
   document.getElementById('pos-progress-wrap').style.display = 'none';
   document.getElementById('pos-log-box').style.display = 'none';
   document.getElementById('pos-upsert-btn').disabled = false;
-  document.getElementById('pos-upsert-btn').innerHTML = '新規<span id="pos-upsert-count">0</span>件をSupabaseに取り込む<span id="pos-del-wrap" style="display:none">・修正前の行<span id="pos-del-count">0</span>件を削除</span>';
+  document.getElementById('pos-upsert-btn').innerHTML = '【データ取り込み】<span style="display:none"><span id="pos-upsert-count">0</span><span id="pos-del-wrap"><span id="pos-del-count">0</span></span></span>';
 });
 
 async function fetchAllPosSales(selectCols) {
