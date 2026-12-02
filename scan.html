@@ -407,7 +407,7 @@ async function setupApp() {
   if (!myStore && saved && STORES.includes(saved)) $('store').value = saved;
   $('store').disabled = !!myStore;
   const who = session && session.user ? session.user.email : '';
-  $('whoami').textContent = myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`;
+  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗・枠つきカメラ)`) + ' / 版1202b';
   $('used-date').value = todayJST();
   $('used-date').max = todayJST(); $('used-date').min = yMinDate();
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
