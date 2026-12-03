@@ -407,7 +407,7 @@ async function setupApp() {
   if (!myStore && saved && STORES.includes(saved)) $('store').value = saved;
   $('store').disabled = !!myStore;
   const who = session && session.user ? session.user.email : '';
-  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗・枠つきカメラ)`) + ' / 版1202b';
+  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1203a';
   $('used-date').value = todayJST();
   $('used-date').max = todayJST(); $('used-date').min = yMinDate();
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
@@ -490,56 +490,8 @@ function updateButton() {
 }
 
 
-/* ---------- 枠つきカメラ(いまは、管理部のIDだけ。店舗のIDは、これまでどおり、スマホのカメラ) ---------- */
-function frameCamera(kind, onFile, nativeInput) {
-  const yutai = kind === 'yutai';
-  const ASPECT = yutai ? 2.6 : 3.2;                 // 枠の、横÷縦
-  const ov = el('div', { style: 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column' });
-  const stage = el('div', { style: 'position:relative;flex:1;min-height:0;overflow:hidden' });
-  const video = el('video', { autoplay: true, muted: true, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover' });
-  video.setAttribute('playsinline', ''); video.muted = true;
-  const guide = el('div', { style: 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:90%;border:3px solid #22c55e;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:none' });
-  guide.style.aspectRatio = String(ASPECT);
-  const cap = el('div', { style: 'position:absolute;left:0;right:0;top:12px;text-align:center;color:#fff;font-weight:700;font-size:1rem;padding:0 12px;text-shadow:0 1px 3px #000', textContent: yutai ? '黒い枠の中の「KH26-○○○○○」を、緑の枠に合わせてください' : '券の右下の「発券番号」を、緑の枠に合わせてください' });
-  const msg = el('div', { style: 'position:absolute;left:12px;right:12px;bottom:12px;color:#fff;text-align:center;font-size:.9rem' });
-  stage.append(video, guide, cap, msg);
-  const bar = el('div', { style: 'display:flex;gap:10px;padding:12px;background:#111;align-items:center' });
-  const bCancel = el('button', { type: 'button', textContent: 'やめる', style: 'flex:1;padding:16px;border-radius:12px;border:0;background:#374151;color:#fff;font-size:1rem' });
-  const bShot = el('button', { type: 'button', textContent: '📷 撮影', style: 'flex:2;padding:16px;border-radius:12px;border:0;background:#16a34a;color:#fff;font-size:1.15rem;font-weight:700' });
-  const bNative = el('button', { type: 'button', textContent: 'スマホのカメラで撮る', style: 'flex:1;padding:16px;border-radius:12px;border:0;background:#1f2937;color:#fff;font-size:.8rem' });
-  bar.append(bCancel, bShot, bNative);
-  ov.append(stage, bar);
-  document.body.append(ov);
-  let stream = null;
-  const close = () => { try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} ov.remove(); };
-  bCancel.addEventListener('click', close);
-  bNative.addEventListener('click', () => { close(); nativeInput.click(); });
-  bShot.addEventListener('click', () => {
-    const vw = video.videoWidth, vh = video.videoHeight;
-    if (!vw || !vh) { msg.textContent = 'カメラの準備中です。少し待ってから、もう一度押してください。'; return; }
-    const cr = stage.getBoundingClientRect(), gr = guide.getBoundingClientRect();
-    const scale = Math.max(cr.width / vw, cr.height / vh);
-    const ox = (vw * scale - cr.width) / 2, oy = (vh * scale - cr.height) / 2;
-    // 緑の枠の位置を、写真の上の位置に直す。まわりに少し(枠の幅の12%)余白をつける
-    let x = (gr.left - cr.left + ox) / scale, y = (gr.top - cr.top + oy) / scale, w = gr.width / scale, h = gr.height / scale;
-    const mx = w * 0.12, my = h * 0.25;
-    x = Math.max(0, x - mx); y = Math.max(0, y - my); w = Math.min(vw - x, w + mx * 2); h = Math.min(vh - y, h + my * 2);
-    const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
-    c.getContext('2d').drawImage(video, x, y, w, h, 0, 0, c.width, c.height);
-    c.toBlob(b => {
-      if (!b) { msg.textContent = '撮影に失敗しました。もう一度、押してください。'; return; }
-      const f = new File([b], 'frame_' + Date.now() + '.jpg', { type: 'image/jpeg' });
-      close(); onFile(f);
-    }, 'image/jpeg', 0.92);
-  });
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-    .then(st => { stream = st; video.srcObject = st; video.play().catch(() => {}); })
-    .catch(() => { msg.textContent = 'カメラを使えませんでした。「スマホのカメラで撮る」を押してください。'; bShot.disabled = true; bShot.style.opacity = '.4'; });
-}
-function openCam(kind, onFile, nativeInput) {
-  if (!myStore && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) frameCamera(kind, onFile, nativeInput);
-  else nativeInput.click();
-}
+/* カメラは、スマホ標準のカメラで撮る(枠つきカメラは、使わないことにした) */
+function openCam(kind, onFile, nativeInput) { nativeInput.click(); }
 
 /* 券番号の確認(発券データ・重複) */
 async function runCheck() {
