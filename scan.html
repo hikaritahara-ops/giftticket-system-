@@ -407,7 +407,7 @@ async function setupApp() {
   if (!myStore && saved && STORES.includes(saved)) $('store').value = saved;
   $('store').disabled = !!myStore;
   const who = session && session.user ? session.user.email : '';
-  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1203a';
+  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1204a';
   $('used-date').value = todayJST();
   $('used-date').max = todayJST(); $('used-date').min = yMinDate();
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
@@ -840,6 +840,14 @@ async function ticketRect(file) {
   const x = Math.max(0, bb[0] / W - 0.03), y = Math.max(0, bb[1] / H - 0.04), x2 = Math.min(1, (bb[2] + 1) / W + 0.03), y2 = Math.min(1, (bb[3] + 1) / H + 0.04);
   return { x, y, w: x2 - x, h: y2 - y };
 }
+function rotateCanvas(c, deg) {      // 白い余白をつけて、傾ける
+  const rad = deg * Math.PI / 180, w = c.width, h = c.height;
+  const nw = Math.ceil(Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))), nh = Math.ceil(Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad)));
+  const o = document.createElement('canvas'); o.width = nw; o.height = nh;
+  const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, nw, nh);
+  g.translate(nw / 2, nh / 2); g.rotate(rad); g.drawImage(c, -w / 2, -h / 2);
+  return o;
+}
 function cropCanvas(big, r, fy, fh, side) {      // 券の範囲 r のうち、縦 fy〜fy+fh の部分を、長い辺 side で切り出す
   const sx = Math.round(big.width * r.x), sy = Math.round(big.height * (r.y + r.h * fy));
   const sw = Math.round(big.width * r.w), sh = Math.round(big.height * r.h * fh);
@@ -874,6 +882,22 @@ async function giftVotes(file, worker, area, prog) {
     if (prog) prog(`読み取り中...(${k + 1}/${sizes.length})`);
     const { data } = await worker.recognize(await toCanvas(file, sizes[k]));
     if (await add(data.text)) return { votes, valid, rect, issuedAlt };
+  }
+  if (!valid.length) {
+    // 券が斜めに写っているときのために、少し傾けて読む(下半分を、±4度・±8度)
+    try {
+      const src = await toCanvas(file, 3000);
+      const half = cropCanvas(src, rect || { x: 0, y: 0, w: 1, h: 1 }, 0.5, 0.5, 1600);
+      outer: for (const ang of [4, -4, 8, -8]) {
+        if (prog) prog(`斜めの写真として読み取り中...(${ang}度)`);
+        const rc = rotateCanvas(half, ang);
+        for (const psm of ['6', '11']) {
+          await worker.setParameters({ tessedit_pageseg_mode: psm });
+          const { data } = await worker.recognize(rc);
+          if (await add(data.text)) break outer;
+        }
+      }
+    } catch (e) {} finally { try { await worker.setParameters({ tessedit_pageseg_mode: '11' }); } catch (e) {} }
   }
   if (!valid.length) {
     const tv = await tilePass(file, worker, area, rect);
