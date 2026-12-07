@@ -691,6 +691,7 @@
         </div>
       </div>
       <div class="hint">重複判定は「店舗名 + 日付 + 金額 + 顧客名」の組み合わせで行っています。同じCSVを何度読み込んでも、二重登録されません。POSで会計が修正された場合は、そのCSVに含まれる「店舗×日」の、修正前の行を削除して、修正後の行を取り込みます(削除される行は、プレビューに「削除(修正前)」と出ます)。</div>
+      <div class="hint" id="pos-cancel-note" style="display:none;border-left:3px solid var(--danger);padding-left:10px"></div>
       <div class="table-scroll">
         <table>
           <thead>
@@ -1602,10 +1603,31 @@ function photoBtn(path, label, name) {
 function manualReasonHtml(l) {
   const rs = manualReasonOf(l.note);
   if (l.input_method !== '手入力') return '';
-  let ph = '';
-  if (l.photo_path_prev) ph = `<div style="margin-top:6px">${photoBtn(l.photo_path_prev, '📷 1枚目:最初の写真(読み取れず)', photoFileName(l).replace(/(\.[A-Za-z0-9]+)$/, '_1枚目$1'))} ${l.photo_path ? photoBtn(l.photo_path, '📷 2枚目:撮り直し', photoFileName(l).replace(/(\.[A-Za-z0-9]+)$/, '_2枚目$1')) : ''}</div>`;
-  else if (l.photo_path) ph = `<div style="margin-top:6px">${photoBtn(l.photo_path, '📷 写真を見る', photoFileName(l))} <span style="color:var(--text3)">(撮り直しの写真はありません)</span></div>`;
+  // 写真は、開いたときに、その場で表示する(1枚目:最初の写真 / 2枚目:撮り直し)
+  const ph = (l.photo_path_prev || l.photo_path) ? `<div class="mphotos" data-prev="${escH(l.photo_path_prev || '')}" data-main="${escH(l.photo_path || '')}" data-name="${escH(photoFileName(l))}" style="margin-top:8px;color:var(--text3)">写真を読み込み中...</div>` : '<div style="margin-top:6px;color:var(--text3)">(写真なし)</div>';
   return `<div style="margin:0 0 10px;font-size:.82rem"><span style="color:var(--text3)">手入力の理由:</span> ${rs ? '<b>' + escH(rs) + '</b>' : '<span style="color:var(--text3)">(記載なし)</span>'}${ph}</div>`;
+}
+async function hydrateModalPhotos(root) {
+  for (const box of root.querySelectorAll('.mphotos')) {
+    const items = [];
+    if (box.dataset.prev) items.push([box.dataset.prev, box.dataset.main ? '1枚目:最初の写真(読み取れなかったもの)' : '写真']);
+    if (box.dataset.main) items.push([box.dataset.main, box.dataset.prev ? '2枚目:撮り直した写真' : '写真(撮り直しの写真はありません)']);
+    const nodes = [];
+    for (const [path, label] of items) {
+      const wrap = document.createElement('div'); wrap.style.cssText = 'margin-top:8px';
+      const cap = document.createElement('div'); cap.style.cssText = 'font-size:.75rem;color:var(--text3);margin-bottom:3px'; cap.textContent = label;
+      wrap.append(cap);
+      try {
+        const blob = await fetchTicketPhotoBlob(path);
+        const img = document.createElement('img'); img.src = URL.createObjectURL(blob);
+        img.style.cssText = 'width:100%;border-radius:8px;background:#fff;cursor:zoom-in';
+        img.addEventListener('click', () => viewTicketPhoto(path, box.dataset.name));
+        wrap.append(img);
+      } catch (e) { const er = document.createElement('div'); er.style.color = 'var(--danger)'; er.textContent = '写真を読み込めませんでした'; wrap.append(er); }
+      nodes.push(wrap);
+    }
+    box.replaceChildren(...nodes);
+  }
 }
 let issuedMissingSet = new Set();   // 記録されているのに、発券データに無い券番号
 async function loadIssuedMissing() {
@@ -1685,6 +1707,7 @@ function openStoreModal(inner, maxw) {
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
   ov.innerHTML = `<div style="background:var(--surface,#131c2e);color:var(--text,#e8edf7);border:1px solid var(--border,#26324a);border-radius:12px;padding:20px;max-width:${maxw || 420}px;width:100%;max-height:88vh;overflow:auto">${inner}</div>`;
   document.body.appendChild(ov);
+  try { hydrateModalPhotos(ov); } catch (e) {}
   return ov;
 }
 function closeStoreModal() { const m = document.getElementById('store-modal'); if (m) m.remove(); }
@@ -2863,6 +2886,8 @@ async function rematchAllPending() {
 let posParsedRows = [];
 let posExistingRows = [];   // すでに入っている会計(id付き)
 let posDelRows = [];        // 修正で置き換わる、修正前の行(削除の対象)
+let posCancelRows = [];     // 取り消された可能性がある行(チェックを入れたものだけ削除する)
+const posCancelSel = new Set();
 let posExistingKeys = new Map();   // キー → すでに入っている件数(同じ内容の会計が同日に複数あっても、件数で数える)
 let posAllSavedRows = [];
 let matchedPosKeys = new Map();
@@ -3107,6 +3132,26 @@ function computePosDel() {
     let room = newBy.get(g) || 0;
     list.forEach(x => { const nk = g + '|' + (x.customer_name || ''); if (room > 0 && (left.get(nk) || 0) > 0) { left.set(nk, left.get(nk) - 1); room--; posDelRows.push(x); } });
   });
+  // 取り消された会計の候補:CSVに、その店舗(同じカード種別)の行があり、CSVの日付の範囲内なのに、CSVに無い行。
+  // 自動では消さない。プレビューで、チェックを入れた行だけを削除する
+  posCancelRows = [];
+  const delSet = new Set(posDelRows.map(x => x.id));
+  const rng = new Map(), stores = new Set();
+  posParsedRows.forEach(r => {
+    const c = r.card_type || '', d = String(r.sale_date).slice(0, 10), g = rng.get(c) || { min: d, max: d };
+    if (d < g.min) g.min = d; if (d > g.max) g.max = d; rng.set(c, g); stores.add(r.store_name + '|' + c);
+  });
+  const inFile = new Map(); posParsedRows.forEach(r => { const k = posMakeKey(r); inFile.set(k, (inFile.get(k) || 0) + 1); });
+  const seen2 = new Map();
+  posExistingRows.forEach(x => {
+    if (delSet.has(x.id)) return;
+    const c = x.card_type || '', d = String(x.sale_date).slice(0, 10), g = rng.get(c);
+    if (!g || d < g.min || d > g.max || !stores.has(x.store_name + '|' + c)) return;
+    const k = posMakeKey(x), u = seen2.get(k) || 0; seen2.set(k, u + 1);
+    if (u < (inFile.get(k) || 0)) return;          // CSVにある行は、対象外
+    posCancelRows.push(x);
+  });
+  [...posCancelSel].forEach(id => { if (!posCancelRows.some(x => x.id === id)) posCancelSel.delete(id); });
 }
 function posMakeKey(r) { return `${r.store_name}|${r.card_type || ''}|${r.sale_date}|${r.sales_amount}|${r.customer_name || ''}`; }
 
@@ -3149,7 +3194,26 @@ function renderPosPreview() {
         <td>¥${Number(x.sales_amount).toLocaleString()}</td><td></td>
         <td>${String(x.sale_date).slice(0, 10)}</td><td>${x.customer_name || ''}</td>
       </tr>`).join('');
-  document.getElementById('pos-preview-tbody').innerHTML = rowsHtml + delHtml;
+  const canHtml = posCancelRows.map(x => `
+      <tr class="dup">
+        <td><label style="white-space:nowrap;color:var(--warn,#f59e0b)"><input type="checkbox" class="pos-cancel-chk" data-id="${x.id}" ${posCancelSel.has(x.id) ? 'checked' : ''}> 取り消し?</label></td>
+        <td>${x.store_code || ''}</td><td>${x.store_name}</td><td>${x.card_type || ''}</td>
+        <td>¥${Number(x.sales_amount).toLocaleString()}</td><td></td>
+        <td>${String(x.sale_date).slice(0, 10)}</td><td>${x.customer_name || ''}</td>
+      </tr>`).join('');
+  document.getElementById('pos-preview-tbody').innerHTML = rowsHtml + delHtml + canHtml;
+  { const n = document.getElementById('pos-cancel-note');
+    if (posCancelRows.length) {
+      n.style.display = '';
+      n.innerHTML = `⚠ <b>取り消された可能性がある会計が ${posCancelRows.length} 件あります</b>(下の「取り消し?」の行)。このCSVの、同じ店舗・同じ期間にあるのに、CSVには無い行です。POSで会計を取り消した行なら、チェックを入れると、いっしょに削除します。チェックを入れない行は、そのまま残ります。 <button class="btn-small" id="pos-cancel-all" type="button">すべてチェック</button> <button class="btn-small" id="pos-cancel-none" type="button">すべて外す</button> (チェック済み: <b id="pos-cancel-n">${posCancelSel.size}</b>件)`;
+      document.getElementById('pos-cancel-all').onclick = () => { posCancelRows.forEach(x => posCancelSel.add(x.id)); renderPosPreview(); };
+      document.getElementById('pos-cancel-none').onclick = () => { posCancelSel.clear(); renderPosPreview(); };
+    } else n.style.display = 'none'; }
+  document.querySelectorAll('.pos-cancel-chk').forEach(cb => cb.addEventListener('change', () => {
+    const id = Number(cb.dataset.id); if (cb.checked) posCancelSel.add(id); else posCancelSel.delete(id);
+    const c = document.getElementById('pos-cancel-n'); if (c) c.textContent = posCancelSel.size;
+    document.getElementById('pos-upsert-btn').disabled = (posParsedRows.length - posParsedRows.filter(r => r._dup).length) === 0 && posDelRows.length === 0 && posCancelSel.size === 0;
+  }));
   const newCount = posParsedRows.length - dupCount;
   document.getElementById('pos-stat-total').textContent = posParsedRows.length;
   document.getElementById('pos-stat-dup').textContent = dupCount;
@@ -3158,15 +3222,16 @@ function renderPosPreview() {
   document.getElementById('pos-stat-del').textContent = posDelRows.length;
   document.getElementById('pos-del-wrap').style.display = posDelRows.length ? '' : 'none';
   document.getElementById('pos-del-count').textContent = posDelRows.length;
-  document.getElementById('pos-upsert-btn').disabled = newCount === 0 && posDelRows.length === 0;
+  document.getElementById('pos-upsert-btn').disabled = newCount === 0 && posDelRows.length === 0 && posCancelSel.size === 0;
 }
 
 document.getElementById('pos-upsert-btn').addEventListener('click', async () => {
   markPosDup(); computePosDel();
   const newRows = posParsedRows.filter(r => !r._dup).map(r => { const { _dup, ...o } = r; return o; });
-  const delRows = posDelRows.slice();
+  const cancelRows = posCancelRows.filter(x => posCancelSel.has(x.id));
+  const delRows = posDelRows.concat(cancelRows);
   if (newRows.length === 0 && delRows.length === 0) return;
-  if (!confirm(`データを取り込みます。\n\n・新しい行・修正された行を追加: ${newRows.length}件\n・そのうち、修正前の行を入れ替え(削除): ${delRows.length}件\n\n変更のない行(重複)は、そのままです。削除される行は、プレビューの「削除(修正前)」の行です。よろしいですか?`)) return;
+  if (!confirm(`データを取り込みます。\n\n・新しい行・修正された行を追加: ${newRows.length}件\n・そのうち、修正前の行を入れ替え(削除): ${posDelRows.length}件\n・取り消された会計として削除(チェックを入れた行): ${cancelRows.length}件\n\n変更のない行(重複)は、そのままです。削除される行は、プレビューの「削除(修正前)」の行です。よろしいですか?`)) return;
   const upsertBtn = document.getElementById('pos-upsert-btn');
   upsertBtn.disabled = true;
   upsertBtn.textContent = '取り込み中...';
@@ -3245,7 +3310,7 @@ async function autoRematchAfterPosImport(progressText, logBox) {
 }
 
 document.getElementById('pos-reset-btn').addEventListener('click', () => {
-  posParsedRows = []; posExistingKeys = new Map(); posExistingRows = []; posDelRows = [];
+  posParsedRows = []; posExistingKeys = new Map(); posExistingRows = []; posDelRows = []; posCancelRows = []; posCancelSel.clear();
   document.getElementById('pos-preview-card').style.display = 'none';
   document.getElementById('pos-filename').textContent = '';
   posFileInput.value = '';
