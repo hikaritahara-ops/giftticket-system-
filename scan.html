@@ -407,7 +407,7 @@ async function setupApp() {
   if (!myStore && saved && STORES.includes(saved)) $('store').value = saved;
   $('store').disabled = !!myStore;
   const who = session && session.user ? session.user.email : '';
-  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1204a';
+  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1207a';
   $('used-date').value = todayJST();
   $('used-date').max = todayJST(); $('used-date').min = yMinDate();
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
@@ -861,7 +861,9 @@ async function giftVotes(file, worker, area, prog) {
   const add = async (text) => {
     extractCandidates(text || '').forEach(c => votes.set(c, (votes.get(c) || 0) + 1));
     if (votes.size) valid = await filterIssued([...votes.keys()]);
-    return valid.length === 1 && votes.get(valid[0]) >= 2;       // 発券データにある番号が1つで、2回読めたら終わり
+    if (valid.length === 1 && votes.get(valid[0]) >= 2) return true;       // 発券データにある番号が1つで、2回読めたら終わり
+    // 台帳(発券データ)に無い券でも、同じ番号だけが2回読めたら、読み取れたものとして終わる(何回も読み直して遅くならないように)
+    return !valid.length && votes.size === 1 && [...votes.values()][0] >= 2;
   };
   let rect = null;
   try { rect = await ticketRect(file); } catch (e) { rect = null; }
