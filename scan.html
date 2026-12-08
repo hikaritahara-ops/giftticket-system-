@@ -407,7 +407,7 @@ async function setupApp() {
   if (!myStore && saved && STORES.includes(saved)) $('store').value = saved;
   $('store').disabled = !!myStore;
   const who = session && session.user ? session.user.email : '';
-  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1208d';
+  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1209a';
   $('used-date').value = todayJST();
   $('used-date').max = todayJST(); $('used-date').min = yMinDate();
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
@@ -760,7 +760,7 @@ const handlePhoto = async (f) => {
   showMsg(area, 'ok', '読み取り中...(初回は少し時間がかかります)');
   try {
     const worker = await getWorker();
-    const { votes, valid, issuedAlt } = await giftVotes(f, worker, area, (m) => showMsg(area, 'ok', m));
+    const { votes, valid, issuedAlt, rect } = await giftVotes(f, worker, area, (m) => showMsg(area, 'ok', m));
     const all = [...votes.keys()];
     if (!all.length) {      // 英字まで読めた番号が無いとき:数字の末尾が合う、発券データの券を、候補として出す(選ぶのは人)
       const tc = await tailCandidates();
@@ -778,7 +778,21 @@ const handlePhoto = async (f) => {
     }
     if (!all.length) {
       gFailCount++; if (!gFailFile) gFailFile = f;
-      if (gFailCount < 2) showMsg(area, 'ng', '⚠ 番号が読み取れませんでした。先に、撮り直してください。券の右側の下にある発券番号だけが、くっきり大きく写るように、近づいて撮ります。(券全体を写す必要はありません)');
+      if (gFailCount < 2) {
+        // 1回目の失敗のときだけ、撮った写真を調べて、考えられる原因を知らせる
+        let why = [];
+        try {
+          const q = await qualityMetrics(f, rect);
+          if (q.sat > 0.05) why.push('💡 光が反射して、白く飛んでいる部分があります。券の角度を少し変えるか、照明が直接映らない位置で撮ってください。');
+          if (q.mean < 100) why.push('🌑 暗く写っています。明るい場所で撮るか、ライトをつけて撮ってください。');
+          if (q.lapVar < 40) why.push('🔍 文字がぼけています。券に近づいて、画面をタップしてピントを合わせてから、手を止めて撮ってください。');
+          if (q.rectFound && q.rectW < 0.6) why.push('📏 券が小さく写っています。番号が大きく写るまで、近づいてください。');
+        } catch (e) {}
+        const box1 = el('div', { className: 'msg ng' }, [el('div', { textContent: '⚠ 番号が読み取れませんでした。先に、撮り直してください。' })]);
+        why.forEach(t => box1.append(el('div', { textContent: t, style: 'margin-top:6px' })));
+        box1.append(el('div', { textContent: '券の右側の下にある発券番号だけが、くっきり大きく写るように、近づいて撮ります。(券全体を写す必要はありません)', style: 'margin-top:6px' }));
+        area.replaceChildren(box1);
+      }
       else { showMsg(area, 'warn', '撮り直しても読み取れませんでした。下の「番号を手で入力する」を開いて、番号と理由を入力してください。(最初の写真と、撮り直した写真の2枚が残ります)'); $('manual').open = true; }
       updateButton();
       return;
@@ -887,6 +901,22 @@ function cropCanvas(big, r, fy, fh, side) {      // 券の範囲 r のうち、�
   c.width = Math.round(sw * sc); c.height = Math.round(sh * sc);
   c.getContext('2d').drawImage(big, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c;
+}
+// 撮った写真の画質を測る(読み取りに失敗したときに、理由を知らせるため)。券の下半分(番号がある側)だけを見る
+async function qualityMetrics(file, rect) {
+  const big = await toCanvas(file, 1600);
+  const r = rect || { x: 0, y: 0, w: 1, h: 1 };
+  const c = cropCanvas(big, r, 0.5, 0.5, 900);
+  const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, n = W * H;
+  const g = new Float32Array(n); let sum = 0, sat = 0;
+  for (let i = 0, k = 0; k < n; i += 4, k++) { const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; g[k] = v; sum += v; if (v >= 250) sat++; }
+  let s = 0, s2 = 0, m = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const k = y * W + x, lap = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - W] - g[k + W];
+    s += lap; s2 += lap * lap; m++;
+  }
+  const lapVar = s2 / m - (s / m) * (s / m);
+  return { mean: sum / n, sat: sat / n, lapVar, rectW: r.w, rectFound: !!rect };
 }
 // 英字が読めなかったときの手がかり:読み取った文字から、数字6〜8桁のかたまりを探し、末尾の6桁を覚えておく(発券データは、末尾6桁が 000001〜045000 の範囲)
 let lastTails = new Set();
