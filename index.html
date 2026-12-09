@@ -3350,6 +3350,10 @@ document.getElementById('pos-upsert-btn').addEventListener('click', async () => 
   }
   progressText.textContent = `完了しました(追加 成功: ${done}件 / 失敗: ${errCount}件${delRows.length ? ' ・修正前の行を削除: ' + delDone + '件' + (delErr ? '(失敗' + delErr + '件)' : '') : ''})`;
   upsertBtn.textContent = '完了しました';
+  // 取り込み後は、他のタブ(優待券・POS売上)の表示を古いままにしない
+  yutaiLoaded = false; posViewLoaded = false;
+  try { const cnt = await fetchAllPosSales(['id']); logBox.innerHTML += `<div class="ok-line">取り込み後の保存済みPOS: ${cnt.length.toLocaleString()}件(取り込む前: ${posExistingRows.length.toLocaleString()}件 / 追加${done}件・削除${delDone}件)</div>`; } catch (e) {}
+  { const ap = document.querySelector('.page.active'); if (ap && ap.id === 'page-yutai') loadYutaiView(); }
   // 取り込みが成功したら、要確認の券を自動で再照合する(ボタンを押す手間をなくす)
   // (旧システムの「要確認」の自動再照合は、やめました)
 });
