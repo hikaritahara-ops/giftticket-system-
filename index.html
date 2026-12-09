@@ -569,6 +569,7 @@
   <button class="main-nav-tab" data-page="page-pos" onclick="switchPage('page-pos', this)">💳 POS取り込み</button>
   <button class="main-nav-tab active" data-page="page-store" onclick="switchPage('page-store', this)">🏪 ギフチケカメラ</button>
   <button class="main-nav-tab" data-page="page-yutai" onclick="switchPage('page-yutai', this)">🎁 優待券</button>
+  <button class="main-nav-tab" data-page="page-reads" style="display:none" onclick="switchPage('page-reads', this)">📊 読み取り状況</button>
 </nav>
 
 <div class="container">
@@ -863,6 +864,27 @@
   </div>
 
   <!-- ============ ページ: 優待券(店舗が撮影した優待券と、お会計の突合) ============ -->
+  <div class="page" id="page-reads">
+    <div class="card">
+      <h2><div class="left">カメラの読み取り状況(端末・店舗ごと)</div></h2>
+      <div class="hint">店舗がギフチケカメラで券を撮るたびに、裏で自動的に取っている記録です。写真そのものやお客様の情報は含みません。店舗の画面には、何も表示されません。<br>「自動で読めた」=カメラが番号を決めた / 「選んでもらった」=候補から店舗が選んだ / 「失敗」=読めなかった。「読み違い」=カメラが決めた番号と、実際に記録された番号が違ったもの。</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:1rem 0">
+        <div><label style="display:block;font-size:0.72rem;color:var(--text3)">期間</label><select id="reads-days" onchange="loadReadsView()"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option></select></div>
+        <button class="btn" onclick="loadReadsView()">再読み込み</button>
+        <span id="reads-status" class="hint"></span>
+      </div>
+      <div id="reads-summary"></div>
+      <h3 style="margin:1.4rem 0 .4rem;font-size:.95rem">端末ごと</h3>
+      <div id="reads-by-device"></div>
+      <h3 style="margin:1.4rem 0 .4rem;font-size:.95rem">店舗ごと</h3>
+      <div id="reads-by-store"></div>
+      <h3 style="margin:1.4rem 0 .4rem;font-size:.95rem">読み違い(カメラが決めた番号と、記録された番号が違うもの)</h3>
+      <div id="reads-wrong"></div>
+      <h3 style="margin:1.4rem 0 .4rem;font-size:.95rem">失敗した撮影(新しい順、最大60件)</h3>
+      <div id="reads-fails"></div>
+    </div>
+  </div>
+
   <div class="page" id="page-yutai">
     <div class="card">
       <h2><div class="left">優待券(店舗が撮影した優待券)</div></h2>
@@ -1068,6 +1090,7 @@ function showApp() {
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-root').style.display = 'block';
   document.getElementById('user-email').textContent = currentSession.user.email;
+  { const rt = document.querySelector('.main-nav-tab[data-page="page-reads"]'); if (rt) rt.style.display = (String(currentSession.user.email).toLowerCase() === 'fujikawa.hikari@omotesandocapital.com') ? '' : 'none'; }
   if (!storeViewLoaded) loadStoreView();      // 最初に開く画面は「ギフチケカメラ」
   if (!yutaiLoaded) loadYutaiView();          // 🔔の通知のために、優待券も先に読み込む
 }
@@ -1134,6 +1157,7 @@ function switchPage(pageId, btn) {
   if (pageId === 'page-store' && !storeViewLoaded) loadStoreView();
   if (pageId === 'page-dashboard' && !dashViewLoaded) { dashViewLoaded = true; loadData(); }
   if (pageId === 'page-yutai' && !yutaiLoaded) loadYutaiView();
+  if (pageId === 'page-reads' && !readsLoaded) loadReadsView();
 }
 
 // ============ ギフチケカメラの記録(usage_log)と、写真の読み取り結果を並べる ============
@@ -1845,6 +1869,50 @@ async function doStoreDelete(id) {
 const YUTAI_CARD = '株主KeyHolder請求';
 const YUTAI_UNIT = 22000;   // 優待券1枚あたりのお会計の金額。1人のお客様が2枚使うと、1行に ¥44,000 とまとまって出る
 const yutaiUnits = (p) => Math.max(1, Math.round(Number(p.sales_amount || YUTAI_UNIT) / YUTAI_UNIT));
+let readsLoaded = false;
+// ============ カメラの読み取り状況(scan_reads)============
+function devKey(d) {
+  d = d || {}; const os = d.os ? String(d.os).split('.')[0] : '?';
+  return `${d.plat || '?'} / OS${os} / 画面${d.screen || '?'}`;
+}
+async function loadReadsView() {
+  const st = document.getElementById('reads-status'); st.textContent = '読み込み中...';
+  try {
+    const days = Number(document.getElementById('reads-days').value) || 30;
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    const rows = await fetchPaged('scan_reads?select=*&created_at=gte.' + encodeURIComponent(since) + '&order=created_at.desc,id.desc');
+    readsLoaded = true;
+    const reads = rows.filter(r => r.event === 'read'), finals = rows.filter(r => r.event === 'final');
+    const finalByShot = new Map(); finals.forEach(f => { if (f.shot_id && !finalByShot.has(f.shot_id)) finalByShot.set(f.shot_id, f); });
+    const okSet = new Set(['auto', 'auto_unissued']);
+    const cls = r => okSet.has(r.outcome) ? 'ok' : (r.outcome === 'fail' || r.outcome === 'error') ? 'ng' : 'pick';
+    const wrongOf = r => { const f = finalByShot.get(r.shot_id); return okSet.has(r.outcome) && f && f.final_number && r.read_number && f.final_number !== r.read_number; };
+    const agg = (list) => {
+      const n = list.length, a = { n, ok: 0, pick: 0, ng: 0, wrong: 0, secs: 0, passes: 0, w: 0, wn: 0 };
+      list.forEach(r => { a[cls(r)]++; if (wrongOf(r)) a.wrong++; a.secs += Number(r.secs) || 0; a.passes += Number(r.passes) || 0; const w = r.image && r.image.w; if (w) { a.w += w; a.wn++; } });
+      return a;
+    };
+    const pct = (x, n) => n ? Math.round(x * 100 / n) + '%' : '-';
+    const rowHtml = (name, a) => `<tr><td>${escH(name)}</td><td>${a.n}</td><td>${a.ok}(${pct(a.ok, a.n)})</td><td>${a.pick}(${pct(a.pick, a.n)})</td><td style="${a.ng ? 'color:var(--danger);font-weight:600' : ''}">${a.ng}(${pct(a.ng, a.n)})</td><td style="${a.wrong ? 'color:var(--danger);font-weight:600' : ''}">${a.wrong}</td><td>${a.n ? (a.secs / a.n).toFixed(1) : '-'}秒</td><td>${a.n ? Math.round(a.passes / a.n) : '-'}回</td><td>${a.wn ? Math.round(a.w / a.wn) : '-'}</td></tr>`;
+    const head = (first) => `<thead><tr><th>${first}</th><th>撮影数</th><th>自動で読めた</th><th>選んでもらった</th><th>失敗</th><th>読み違い</th><th>平均時間</th><th>平均読み取り回数</th><th>写真の幅(px)</th></tr></thead>`;
+    const groupBy = (keyFn) => { const m = new Map(); reads.forEach(r => { const k = keyFn(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m.entries()].sort((a, b) => b[1].length - a[1].length); };
+    const all = agg(reads);
+    document.getElementById('reads-summary').innerHTML = reads.length ? `<div class="stats-row">
+      <div class="stat-box"><div class="val">${all.n}</div><div class="lbl">撮影した回数</div></div>
+      <div class="stat-box"><div class="val">${pct(all.ok, all.n)}</div><div class="lbl">自動で読めた</div></div>
+      <div class="stat-box"><div class="val">${pct(all.pick, all.n)}</div><div class="lbl">選んでもらった</div></div>
+      <div class="stat-box"><div class="val" style="color:var(--danger)">${pct(all.ng, all.n)}</div><div class="lbl">失敗</div></div>
+      <div class="stat-box"><div class="val" style="color:var(--danger)">${all.wrong}</div><div class="lbl">読み違い(件)</div></div></div>`
+      : '<div class="hint">この期間の記録は、まだありません。(記録は、ギフチケカメラの新しい版を使った撮影から取り始めます)</div>';
+    document.getElementById('reads-by-device').innerHTML = reads.length ? `<div class="table-scroll"><table>${head('端末(種類 / OS / 画面)')}<tbody>${groupBy(r => devKey(r.device)).map(([k, l]) => rowHtml(k, agg(l))).join('')}</tbody></table></div>` : '';
+    document.getElementById('reads-by-store').innerHTML = reads.length ? `<div class="table-scroll"><table>${head('店舗')}<tbody>${groupBy(r => r.store_name || '(不明)').map(([k, l]) => rowHtml(k, agg(l))).join('')}</tbody></table></div>` : '';
+    const wr = reads.filter(wrongOf);
+    document.getElementById('reads-wrong').innerHTML = wr.length ? `<div class="table-scroll"><table><thead><tr><th>撮影日時</th><th>店舗</th><th>カメラが決めた番号</th><th>実際に記録された番号</th><th>端末</th></tr></thead><tbody>${wr.slice(0, 60).map(r => { const f = finalByShot.get(r.shot_id); return `<tr><td>${escH(new Date(r.created_at).toLocaleString('ja-JP'))}</td><td>${escH(r.store_name)}</td><td>${escH(r.read_number)}</td><td>${escH(f.final_number)}(${escH(f.final_method)})</td><td>${escH(devKey(r.device))}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="hint">読み違いは、ありません。</div>';
+    const fl = reads.filter(r => cls(r) === 'ng').slice(0, 60);
+    document.getElementById('reads-fails').innerHTML = fl.length ? `<div class="table-scroll"><table style="font-size:.78rem"><thead><tr><th>撮影日時</th><th>店舗</th><th>端末</th><th>回目</th><th>写真(幅×高さ・KB)</th><th>明るさ</th><th>白飛び%</th><th>鮮明さ</th><th>券の幅</th><th>回数</th><th>秒</th></tr></thead><tbody>${fl.map(r => { const im = r.image || {}, q = im.q || {}; return `<tr><td>${escH(new Date(r.created_at).toLocaleString('ja-JP'))}</td><td>${escH(r.store_name)}</td><td>${escH(devKey(r.device))}</td><td>${r.attempt || ''}</td><td>${im.w || '?'}×${im.h || '?'} / ${im.kb || '?'}KB</td><td>${q.mean ?? ''}</td><td>${q.sat ?? ''}</td><td>${q.lap ?? ''}</td><td>${q.rectW ?? '見つからず'}</td><td>${r.passes ?? ''}</td><td>${r.secs ?? ''}</td></tr>`; }).join('')}</tbody></table></div><div class="hint">明るさ(100未満は暗い)/ 白飛び(5%超は、光が反射)/ 鮮明さ(40未満は、ぼけ)/ 券の幅(0.6未満は、券が小さい)</div>` : '<div class="hint">失敗した撮影は、ありません。</div>';
+    st.textContent = `${reads.length}件を読み込みました`;
+  } catch (e) { st.textContent = '読み込みに失敗しました: ' + (e.message || e); }
+}
 let yutaiLoaded = false, yutaiRows = [], yutaiPos = [];
 async function fetchPaged(pathAndQuery) {
   let all = [], from = 0;
