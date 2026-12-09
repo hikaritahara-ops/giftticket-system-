@@ -279,6 +279,7 @@
 </div>
 
 <script>
+const APP_VER = '1209b';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -407,7 +408,7 @@ async function setupApp() {
   if (!myStore && saved && STORES.includes(saved)) $('store').value = saved;
   $('store').disabled = !!myStore;
   const who = session && session.user ? session.user.email : '';
-  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版1209a';
+  $('whoami').textContent = (myStore ? `ログイン中: ${myStore}` : `ログイン中: ${who}(全店舗)`) + ' / 版' + APP_VER;
   $('used-date').value = todayJST();
   $('used-date').max = todayJST(); $('used-date').min = yMinDate();
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
@@ -627,6 +628,7 @@ async function saveRow(row) {
   if (k >= 0) failed.splice(k, 1);
   renderFailed();
   loadRecent();
+  if (rec.input_method !== undefined) tele({ event: 'final', shot_id: gShot, final_number: rec.ticket_number, final_method: rec.input_method, store_name: rec.store_name });
   return true;
 }
 function renderFailed() {
@@ -752,14 +754,46 @@ const onPhoto = async (ev) => {
   if (!f) return;
   await handlePhoto(f);
 };
+// ===== 読み取り状況の記録(店舗の操作には影響しない。失敗しても、何も表示しない)=====
+// 端末ごとの読み取りの差を、あとで管理画面で見るための記録。写真そのものや、お客様の情報は、含まない
+let gShot = null;       // 直近の撮影の、記録用の印
+function deviceInfo() {
+  const ua = navigator.userAgent || '';
+  const plat = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? (navigator.maxTouchPoints > 1 ? 'iPad' : 'Mac') : /Windows/.test(ua) ? 'Windows' : 'その他';
+  const os = (ua.match(/(?:iPhone OS|CPU OS|Android|Mac OS X|Windows NT) ([0-9_.]+)/) || [])[1];
+  return { plat, os: os ? os.replace(/_/g, '.') : null, screen: `${screen.width}x${screen.height}@${window.devicePixelRatio || 1}`, cores: navigator.hardwareConcurrency || null, mem: navigator.deviceMemory || null, ua: ua.slice(0, 160) };
+}
+async function tele(ev) {
+  try {
+    const row = Object.assign({ event: 'read', store_name: ($('store') && $('store').value) || null, app_version: APP_VER, device: deviceInfo() }, ev);
+    const r = await sb.from('scan_reads').insert(row);
+    void r;
+  } catch (e) {}
+}
+// 撮影1回分の結果を記録する(画質の数値は、結果を出したあとに、裏で測る)
+function teleRead(T, f, rect, outcome, votes, extra) {
+  setTimeout(async () => {
+    let q = null; try { q = await qualityMetrics(f, rect); } catch (e) {}
+    const top = votes && votes.size ? [...votes.entries()].sort((a, b) => b[1] - a[1]) : [];
+    tele(Object.assign({
+      shot_id: T.shot, outcome, attempt: T.attempt, passes: T.passes, secs: Math.round((performance.now() - T.t0) / 100) / 10,
+      read_number: top[0] ? top[0][0] : null, votes: top.slice(0, 4),
+      image: { kb: Math.round((f.size || 0) / 1024), type: f.type || null, w: T.w || null, h: T.h || null, q: q ? { mean: Math.round(q.mean), sat: Math.round(q.sat * 1000) / 10, lap: Math.round(q.lapVar), rectW: q.rectFound ? Math.round(q.rectW * 100) / 100 : null } : null }
+    }, extra || {}));
+  }, 50);
+}
 const handlePhoto = async (f) => {
   const area = $('ocr-area');
+  const T = { t0: performance.now(), passes: 0, shot: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), attempt: gFailCount + 1 };
+  gShot = T.shot;
+  try { const bm = await createImageBitmap(f); T.w = bm.width; T.h = bm.height; if (bm.close) bm.close(); } catch (e) {}
   currentPhoto = f;
   gHadAuto = false;
   setTicket('', '手入力');
   showMsg(area, 'ok', '読み取り中...(初回は少し時間がかかります)');
   try {
-    const worker = await getWorker();
+    const worker0 = await getWorker();
+    const worker = { setParameters: (...a) => worker0.setParameters(...a), recognize: (...a) => { T.passes++; return worker0.recognize(...a); } };
     const { votes, valid, issuedAlt, rect } = await giftVotes(f, worker, area, (m) => showMsg(area, 'ok', m));
     const all = [...votes.keys()];
     if (!all.length) {      // 英字まで読めた番号が無いとき:数字の末尾が合う、発券データの券を、候補として出す(選ぶのは人)
@@ -773,6 +807,7 @@ const handlePhoto = async (f) => {
           chipsT.append(chip);
         });
         boxT.append(chipsT); area.replaceChildren(boxT);
+        teleRead(T, f, rect, 'candidate_tail', votes, { read_number: tc[0] });
         return;
       }
     }
@@ -795,6 +830,7 @@ const handlePhoto = async (f) => {
       }
       else { showMsg(area, 'warn', '撮り直しても読み取れませんでした。下の「番号を手で入力する」を開いて、番号と理由を入力してください。(最初の写真と、撮り直した写真の2枚が残ります)'); $('manual').open = true; }
       updateButton();
+      teleRead(T, f, rect, 'fail', votes);
       return;
     }
     // 候補を並べる:発券データにある番号 → 読めた回数の多い順
@@ -808,16 +844,19 @@ const handlePhoto = async (f) => {
         chipsC.append(chip);
       });
       boxC.append(chipsC); area.replaceChildren(boxC);
+      teleRead(T, f, rect, 'choose_alt', votes);
       return;
     }
     if (valid.length === 1) {
       setTicket(valid[0], '撮影読取');
       area.replaceChildren();
+      teleRead(T, f, rect, 'auto', votes);
       return;
     }
     if (valid.length === 0 && ranked.length === 1) {
       setTicket(ranked[0], '撮影読取');
       area.replaceChildren();
+      teleRead(T, f, rect, 'auto_unissued', votes);
       return;
     }
     const box = el('div', {}, [el('div', { className: 'msg warn', textContent: '番号の候補が複数あります。合っているものを選んでください。(✓=発券データにある番号)' })]);
@@ -829,7 +868,9 @@ const handlePhoto = async (f) => {
     });
     box.append(chips);
     area.replaceChildren(box);
+    teleRead(T, f, rect, 'choose_multi', votes);
   } catch (e) {
+    tele({ shot_id: T.shot, outcome: 'error', attempt: T.attempt, passes: T.passes, secs: Math.round((performance.now() - T.t0) / 100) / 10, image: { msg: String(e && e.message || e).slice(0, 120) } });
     showMsg(area, 'ng', '読み取りに失敗しました。通信を確認して、もう一度撮影するか、下の「手で入力する」を使ってください。');
   }
 };
