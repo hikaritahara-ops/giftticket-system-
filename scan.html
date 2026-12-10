@@ -286,7 +286,7 @@
 </div>
 
 <script>
-const APP_VER = '1210d';
+const APP_VER = '1210e';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -826,6 +826,7 @@ const handlePhoto = async (f) => {
   const T = { t0: performance.now(), passes: 0, shot: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), attempt: gFailCount + 1 };
   gShot = T.shot;
   try { const bm = await createImageBitmap(f); T.w = bm.width; T.h = bm.height; if (bm.close) bm.close(); } catch (e) {}
+  if (currentPhoto && currentPhoto !== f && !gFailFile && !platOn()) gFailFile = currentPhoto;   // 1枚目が、失敗の数に入らない形で終わっても、最初の写真を残す
   currentPhoto = f;
   gHadAuto = false;
   setTicket('', '手入力');
