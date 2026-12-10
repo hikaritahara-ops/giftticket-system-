@@ -283,7 +283,7 @@
 </div>
 
 <script>
-const APP_VER = '1209c';
+const APP_VER = '1210a';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -983,7 +983,7 @@ async function tailCandidates() {
 }
 async function giftVotes(file, worker, area, prog) {
   lastTails = new Set();
-  const T0 = Date.now(), late = () => Date.now() - T0 > 25000;      // 25秒たっても読めないときは、これ以上読み直さずに、あきらめて次へ進む(何分も待たせないため)
+  const T0 = Date.now(), late = () => Date.now() - T0 > 35000;      // 35秒たっても読めないときは、これ以上読み直さずに、あきらめて次へ進む(何分も待たせないため)
   const votes = new Map(); let valid = []; const issuedAlt = [];
   const add = async (text) => {
     collectTails(text);
@@ -1047,7 +1047,7 @@ async function giftVotes(file, worker, area, prog) {
     } catch (e) {} finally { try { await worker.setParameters({ tessedit_pageseg_mode: '11' }); } catch (e) {} }
   }
   if (!valid.length && !late()) {
-    const tv = await tilePass(file, worker, area, rect);
+    const tv = await tilePass(file, worker, area, rect, late);
     tv.forEach(c => {
       // 券の頭の英字は、そのまま読めている(A/B/C…)のに、数字が同じで英字だけが違う番号が、発券データにあるとき:
       // 発券データのほうへ、勝手に引っぱらない(発券されていない券を、別の英字の券と取り違えるため)。両方を候補にして、人が選ぶ
@@ -1060,7 +1060,7 @@ async function giftVotes(file, worker, area, prog) {
   return { votes, valid, rect, issuedAlt };
 }
 // 写真を区切って(横40%×縦30%、半分ずつずらす)大きくして読む。真ん中から順に読み、発券データにある番号が見つかった時点で終了
-async function tilePass(file, worker, area, rect) {
+async function tilePass(file, worker, area, rect, late) {
   let big = await toCanvas(file, 3000);
   if (rect) big = cropCanvas(big, rect, 0, 1, 3000);       // 券の範囲だけを区切る
   const W = big.width, H = big.height, tw = 0.4, th = 0.3;
@@ -1071,6 +1071,7 @@ async function tilePass(file, worker, area, rect) {
   await worker.setParameters({ tessedit_pageseg_mode: '6' });
   try {
     for (let i = 0; i < tiles.length; i++) {
+      if (late && late()) break;      // 時間切れなら、残りの場所は読まない
       showMsg(area, 'ok', `番号の場所を探しています...(${i + 1}/${tiles.length})`);
       const [x, y] = tiles[i];
       const sw = Math.round(W * tw), sh = Math.round(H * th);
@@ -1538,7 +1539,7 @@ function yOcr(file) {          // 1枚ずつ、順番に読む
   const run = async () => {
     const worker = await getWorker();
     await yLoadLens();
-    const T0 = Date.now(), over = () => Date.now() - T0 > 25000;   // 万一のための上限(ふつうは1〜3秒で終わる)。それ以上かかるときは、手入力にまかせる
+    const T0 = Date.now(), over = () => Date.now() - T0 > 35000;   // 万一のための上限(ふつうは1〜3秒で終わる)。それ以上かかるときは、手入力にまかせる
     const votes = new Map();
     const add = (text) => yExtract(text || '').forEach(c => { const k = c.yy + '|' + c.num; votes.set(k, (votes.get(k) || 0) + 1); });
     // 読み取りは、画像の大きさや読み方で結果が変わるため、いろいろな組み合わせで読み、多く出たものを採用する
