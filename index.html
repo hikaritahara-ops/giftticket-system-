@@ -1886,9 +1886,12 @@ async function loadReadsView() {
     readsLoaded = true;
     const finals = rows.filter(r => r.event === 'final');
     // プラチナムペントハウス券(数字だけの番号)は、読み取りの対象外。成功・失敗の集計から外す
-    const platShots = new Set(finals.filter(f => f.final_method === 'プラペン確認' || /^[0-9]{1,2}$/.test(String(f.final_number || ''))).map(f => f.shot_id));
+    const platFinals = finals.filter(f => f.final_method === 'プラペン確認' || /^[0-9]{1,2}$/.test(String(f.final_number || '')));
+    const platShots = new Set(platFinals.map(f => f.shot_id));
     const allReads = rows.filter(r => r.event === 'read');
-    const reads = allReads.filter(r => r.outcome !== 'plat_manual' && !platShots.has(r.shot_id));
+    // 同じ券を、読めずに何回か撮ってから手入力した分(記録の10分前まで・同じ店舗・読めなかった撮影)も、プラペン券として外す
+    const isPlatTry = r => platShots.has(r.shot_id) || (['fail', 'error', 'auto_unissued'].includes(r.outcome) && platFinals.some(f => f.store_name === r.store_name && new Date(r.created_at) <= new Date(f.created_at) && new Date(f.created_at) - new Date(r.created_at) <= 10 * 60000));
+    const reads = allReads.filter(r => r.outcome !== 'plat_manual' && !isPlatTry(r));
     const platN = allReads.length - reads.length;
     const finalByShot = new Map(); finals.forEach(f => { if (f.shot_id && !finalByShot.has(f.shot_id)) finalByShot.set(f.shot_id, f); });
     const okSet = new Set(['auto', 'auto_unissued']);
