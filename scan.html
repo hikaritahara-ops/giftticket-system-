@@ -286,7 +286,7 @@
 </div>
 
 <script>
-const APP_VER = '1210c';
+const APP_VER = '1210d';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -1823,6 +1823,40 @@ $('y-save').addEventListener('click', () => {
 // ログイン後、前回のモードに戻す
 const _setupApp = setupApp;
 setupApp = async function () { await _setupApp(); if (safeGet('scan_mode') === 'yutai') setMode('yutai'); };
+
+// ============ 新しい版が出たら、自動で切り替える ============
+// 古い画面を開きっぱなしでも、新しい版(注意書き・見本絵など)が出たら、手が空いたときに自動で読み直す。
+// 撮影中・入力中・まとめて記録の途中は、読み直さずに、画面の上に案内を出す。
+let updShown = false;
+function appIdle() {
+  try {
+    if ($('ticket') && $('ticket').value) return false;
+    if (typeof currentPhoto !== 'undefined' && currentPhoto) return false;
+    if (typeof failed !== 'undefined' && failed.length) return false;
+    if (typeof batchBusy !== 'undefined' && batchBusy) return false;
+    const bt = $('batch-tools'); if (bt && !bt.classList.contains('hidden')) return false;
+    const yt = document.querySelector('#mode-yutai input[type=text]'); if (yt && yt.value) return false;
+  } catch (e) {}
+  return true;
+}
+async function checkNewVersion() {
+  try {
+    const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = (await r.text()).match(/const APP_VER = '([0-9a-z]+)'/);
+    if (!m || m[1] === APP_VER) return;
+    if (appIdle()) { location.replace(location.pathname + '?r=' + Date.now()); return; }
+    if (updShown) return; updShown = true;
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#2563eb;color:#fff;padding:10px 14px;font-size:.95rem;text-align:center;font-weight:700';
+    d.innerHTML = '🔄 新しい版があります。記録が終わったら、ここをタップして更新してください';
+    d.onclick = () => location.replace(location.pathname + '?r=' + Date.now());
+    document.body.appendChild(d);
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewVersion(); });
+setTimeout(checkNewVersion, 5000);
+setInterval(() => { if (!document.hidden) checkNewVersion(); }, 10 * 60 * 1000);
 
 init();
 </script>
