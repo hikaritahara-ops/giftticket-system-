@@ -207,10 +207,12 @@
       <input id="used-date" type="date">
 
       <label>券番号</label>
+      <label class="chk" id="plat-wrap" style="display:none;border:2px solid #a855f7;border-radius:10px;padding:10px 12px;margin:6px 0"><input type="checkbox" id="plat-mode"><span><b>👑 プラチナムペントハウス券</b><br><span style="font-size:.9rem">① チェック → ② 撮る → ③ チケットの数字を入力</span></span></label>
+      <div class="tip" id="plat-hint" style="display:none;color:var(--warn,#f59e0b)"></div>
       <div class="shoot-tips" style="border:2px solid #ef4444;border-radius:10px;padding:8px 12px;margin:8px 0;color:#ef4444;font-size:.85rem;line-height:1.6;font-weight:600">📸 きれいに読み取るコツ<br>・赤枠(券の右半分)が、画面いっぱいになるまで近づく<br>・券をまっすぐ置いて、真上から撮る<br>・照明が反射して、白く光らない角度で<br>・ピントが合ってから、シャッターを押す</div>
         <svg class="shoot-sample" viewBox="0 0 320 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="撮る範囲の見本" style="width:100%;max-width:420px;display:block;margin:0 auto 8px"><rect x="4" y="4" width="312" height="132" rx="8" fill="#f8f5ee" stroke="#9aa3b2"/><line x1="160" y1="12" x2="160" y2="128" stroke="#b9bfca" stroke-dasharray="3 3"/><g stroke="#c7ccd6" stroke-width="3" stroke-linecap="round"><line x1="18" y1="26" x2="140" y2="26"/><line x1="18" y1="38" x2="136" y2="38"/><line x1="18" y1="50" x2="140" y2="50"/><line x1="18" y1="62" x2="128" y2="62"/><line x1="18" y1="74" x2="138" y2="74"/><line x1="18" y1="86" x2="132" y2="86"/><line x1="176" y1="30" x2="300" y2="30"/><line x1="176" y1="44" x2="270" y2="44"/><line x1="176" y1="58" x2="296" y2="58"/></g><text x="176" y="20" font-size="8" fill="#8a93a3">店舗使用欄</text><line x1="168" y1="96" x2="308" y2="96" stroke="#b9bfca"/><text x="176" y="118" font-size="15" font-weight="700" fill="#222" font-family="monospace" letter-spacing="1">A0001234</text><text x="262" y="118" font-size="8" fill="#555">2026.12.08</text><rect x="164" y="8" width="148" height="124" rx="5" fill="rgba(250,204,21,.12)" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="6 3"/><rect x="190" y="68" width="96" height="16" rx="8" fill="#ef4444"/><text x="238" y="79.5" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">券の右半分を撮る</text></svg>
         <button class="cam-main" id="btn-cam" type="button">📷 券番号を撮影する</button>
-      <div class="tip">券の右半分(見本の赤枠の範囲。発券番号と有効期限が入る部分)が、くっきり大きく写るように、近づいて撮ってください。券全体を写す必要はありません。</div>
+      <div class="tip" id="cam-tip">券の右半分(見本の赤枠の範囲。発券番号と有効期限が入る部分)が、くっきり大きく写るように、近づいて撮ってください。券全体を写す必要はありません。</div>
       <input id="cam-file" type="file" accept="image/*" capture="environment" class="hidden">
       <button id="btn-pick" type="button" style="margin-top:8px;background:transparent;border:1px solid var(--line, #3a4a5e);color:inherit;padding:10px 14px;border-radius:10px;font-size:15px;width:100%">🖼 保存した写真から選ぶ</button>
       <input id="pick-file" type="file" accept="image/*" class="hidden">
@@ -221,13 +223,14 @@
       <div id="check-area"></div>
 
       <details class="manual" id="manual">
-        <summary>うまく読み取れないとき:番号を手で入力する</summary>
+        <summary id="manual-sum">うまく読み取れないとき:番号を手で入力する</summary>
         <div id="manual-gate" class="msg ng" style="display:none"></div>
         <div id="manual-body">
         <input id="ticket" type="text" inputmode="latin" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="A0042165">
-        <label style="margin-top:10px">手入力する理由(必ず選んでください)</label>
+        <label id="manual-reason-lab" style="margin-top:10px">手入力する理由(必ず選んでください)</label>
         <select id="manual-reason-sel">
           <option value="">理由を選んでください</option>
+          <option value="プラチナムペントハウス券(チケットの番号)">プラチナムペントハウス券(チケットの番号)</option>
           <option value="撮り直しても読み取れなかった">撮り直しても読み取れなかった</option>
           <option value="券が汚れ・破れ・折れで読めない">券が汚れ・破れ・折れで読めない</option>
           <option value="その他">その他(内容を書く)</option>
@@ -283,7 +286,7 @@
 </div>
 
 <script>
-const APP_VER = '1210a';
+const APP_VER = '1210b';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -417,6 +420,7 @@ async function setupApp() {
   $('used-date').max = todayJST(); $('used-date').min = yMinDate();
   $('store').addEventListener('change', () => { safeSet('scan_store', $('store').value); loadRecent(); updateButton(); });
   $('used-date').addEventListener('change', () => { checked = null; runCheck(); loadDayTotals(); });
+  $('plat-mode').addEventListener('change', () => { if (platOn()) { showMsg($('ocr-area'), 'ok', '👑 ② 券を撮ってください'); $('manual').open = true; } else { $('ocr-area').replaceChildren(); $('manual-reason-sel').disabled = false; $('manual-reason-sel').value = ''; } updateButton(); });
   $('manual-reason').addEventListener('input', updateButton);
   $('manual-reason-sel').addEventListener('change', updateButton);
   $('ticket').addEventListener('input', () => {
@@ -461,7 +465,10 @@ function reasonValue(sel, txt) {
 const manualReasonText = () => reasonValue($('manual-reason-sel').value, $('manual-reason').value);
 // 手入力は、撮り直しても読み取れなかったときだけ。1回目に読み取れなかったときは、先に撮り直してもらう
 let gFailCount = 0, gFailFile = null, gForced = false, gHadAuto = false;
-const gateOpen = () => gFailCount >= 2 || gForced || gHadAuto;
+const PLAT_REASON = 'プラチナムペントハウス券(チケットの番号)';
+const platOn = () => { const c = $('plat-mode'); return !!(c && c.checked); };
+const platStoreOK = () => String($('store').value || '').includes('銀座並木');
+const gateOpen = () => gFailCount >= 2 || gForced || gHadAuto || platOn();
 function updateManualGate() {
   const open = gateOpen();
   $('manual-body').style.display = open ? '' : 'none';
@@ -481,15 +488,40 @@ function updateManualGate() {
     g.replaceChildren(...nodes);
   }
   const sel = $('manual-reason-sel');
-  if (gForced && gFailCount < 2) { sel.value = 'その他'; sel.disabled = true; } else sel.disabled = false;
+  if (!platOn()) {
+    if (sel.value === PLAT_REASON) sel.value = '';
+    if (gForced && gFailCount < 2) { sel.value = 'その他'; sel.disabled = true; } else sel.disabled = false;
+  }
   $('manual-reason').style.display = sel.value === 'その他' ? '' : 'none';
+}
+// プラチナムペントハウス券(銀座並木通りだけ):数字だけの番号。自動で読まず、写真を保存して、番号は手で入力する
+function updatePlat() {
+  const w = $('plat-wrap'); if (!w) return;
+  const okStore = platStoreOK();
+  w.style.display = okStore ? '' : 'none';
+  if (!okStore && $('plat-mode').checked) $('plat-mode').checked = false;
+  const on = platOn(), v = $('ticket').value, sel = $('manual-reason-sel');
+  $('ticket').setAttribute('inputmode', on ? 'numeric' : 'latin');
+  $('ticket').placeholder = on ? '例: 55(チケットの数字)' : 'A0042165';
+  if (on) { sel.value = PLAT_REASON; sel.disabled = true; $('manual-reason').style.display = 'none'; }
+  let msg = '';
+  if (on && v && !isNumOnly(v)) msg = 'プラチナムペントハウス券の番号は、チケットの数字(1〜99)だけです。';
+  else if (!on && isNumOnly(v)) msg = okStore ? '数字だけの番号は、プラチナムペントハウス券です。上の 👑 にチェックを入れてください。' : '数字だけの番号は、プラチナムペントハウス券(銀座並木通り店だけ)です。店舗を確認してください。';
+  document.querySelectorAll('#mode-gift .shoot-tips, #mode-gift .shoot-sample').forEach(e => { e.style.display = on ? 'none' : ''; });      // 👑のときは、ふつうの券の撮り方は、隠す
+  // 👑のときは、「読み取れないとき」の言い方と、理由の選択を、出さない(読み取らないので)
+  $('manual-sum').textContent = on ? '👑 チケットの数字を入力する' : 'うまく読み取れないとき:番号を手で入力する';
+  $('manual-reason-lab').style.display = on ? 'none' : '';
+  sel.style.display = on ? 'none' : '';
+  if ($('cam-tip')) $('cam-tip').style.display = on ? 'none' : '';
+  const h = $('plat-hint'); h.textContent = msg; h.style.display = msg ? '' : 'none';
 }
 function updateButton() {
   updateExpect();
   updateManualGate();
+  updatePlat();
   { const need = inputMethod === '手入力' && TICKET_RE.test($('ticket').value) && !reasonOK(inputMethod, manualReasonText()); $('reason-hint').style.display = need ? '' : 'none'; }
   const v = $('ticket').value;
-  const ok = !!(TICKET_RE.test(v) && $('store').value && yDateOK($('used-date').value) && checked && checked.ready && reasonOK(inputMethod, manualReasonText()) && (inputMethod !== '手入力' || gateOpen()));
+  const ok = !!(TICKET_RE.test(v) && $('store').value && yDateOK($('used-date').value) && checked && checked.ready && reasonOK(inputMethod, manualReasonText()) && (inputMethod !== '手入力' || gateOpen()) && (!platOn() || isNumOnly(v)) && (!isNumOnly(v) || (platOn() && platStoreOK())));
   $('btn-record').disabled = !ok;
   $('btn-record-next').disabled = !ok;
 }
@@ -561,6 +593,7 @@ function buildRow() {
 function resetForNext() {
   currentPhoto = null;
   gFailCount = 0; gFailFile = null; gForced = false; gHadAuto = false;
+  if ($('plat-mode')) { $('plat-mode').checked = false; $('manual-reason-sel').disabled = false; }
   $('ticket').value = ''; $('manual-reason').value = ''; $('manual-reason-sel').value = ''; checked = null; inputMethod = '手入力';
   $('staff-disc').checked = false; clearConfirm();
   $('big-no').textContent = '— — — — — — — —';
@@ -794,6 +827,14 @@ const handlePhoto = async (f) => {
   currentPhoto = f;
   gHadAuto = false;
   setTicket('', '手入力');
+  if (platOn()) {      // プラチナムペントハウス券:自動では読まない(誤読を防ぐ)。写真だけ保存して、番号は手入力
+    gFailFile = null;
+    showMsg(area, 'ok', '👑 ③ 有効期限の上のチケットの数字を、下の欄に入力してください');
+    $('manual').open = true; updateButton();
+    setTimeout(() => { try { $('ticket').focus(); } catch (e) {} }, 150);
+    tele({ event: 'read', shot_id: T.shot, outcome: 'plat_manual', attempt: 1, passes: 0, secs: 0, image: { w: T.w || null, h: T.h || null, kb: Math.round((f.size || 0) / 1024) } });
+    return;
+  }
   showMsg(area, 'ok', '読み取り中...(初回は少し時間がかかります)');
   try {
     const worker0 = await getWorker();
