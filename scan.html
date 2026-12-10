@@ -286,7 +286,7 @@
 </div>
 
 <script>
-const APP_VER = '1210b';
+const APP_VER = '1210c';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -575,7 +575,9 @@ function buildRow() {
   const t = normalizeTicket($('ticket').value);
   if (!TICKET_RE.test(t) || !checked || !checked.ready) return null;
   const notes = [];
-  const rn = reasonNote(inputMethod, manualReasonText()); if (rn) notes.push(rn);
+  const plat = platOn();   // プラチナムペントハウス券は「手入力」ではなく「プラペン確認」として記録する
+  const rn = plat ? '' : reasonNote(inputMethod, manualReasonText()); if (rn) notes.push(rn);
+  if (plat) notes.push('プラペン確認(番号は手入力・写真と見比べて確認)');
   if (!checked.issued) notes.push('発券データなし');
   if (checked.dup) notes.push('重複の確認済み');
   if (t[0] === 'M') notes.push('マグマルーム60分');
@@ -583,7 +585,7 @@ function buildRow() {
   if (isNumOnly(t)) notes.push('プラチナムペント 4時間(2名様用)');
   return {
     ticket_number: t, store_name: $('store').value, used_date: $('used-date').value,
-    input_method: inputMethod, note: notes.join(' / ') || null,
+    input_method: plat ? 'プラペン確認' : inputMethod, note: notes.join(' / ') || null,
     staff_discount: $('staff-disc').checked, expected_amount: expectedAmount(),
     created_by: session && session.user ? session.user.email : null,
     _photo: currentPhoto,
