@@ -1669,12 +1669,13 @@ async function loadIssuedMissing() {
   updateBell();
 }
 function computeAlerts() {
-  const out = { noissue: [], manual: [], disc: [], pos: [] };
+  const out = { noissue: [], manual: [], plat: [], disc: [], pos: [] };
   storeRows.forEach(r => {
     const l = r.log; if (l.checked_at) return;
     const base = { kind: 'gift', id: l.id, store: l.store_name, ticket: l.ticket_number, date: String(l.used_date || '').slice(0, 10), by: whoName(l.created_by, l.store_name), memo: l.memo, reason: manualReasonOf(l.note), photos: l.photo_path_prev ? 2 : (l.photo_path ? 1 : 0) };
     if (issuedMissingSet.has(l.ticket_number)) out.noissue.push(Object.assign({}, base, { detail: '発券データにない番号です(発券の記録漏れ、または番号の読み違いの可能性)' }));
     if (l.input_method === '手入力') out.manual.push(base);
+    if (l.input_method === 'プラペン確認') out.plat.push(Object.assign({}, base, { detail: 'プラチナムペントハウス券です。番号は手入力です。写真と見比べて、番号が合っているか確認してください' }));
     const d = storeDiscInfo(l);
     if (d.sug && d.set !== d.sug.rate) out.disc.push(Object.assign({}, base, { detail: `台帳:${d.sug.rate}%OFF(${d.sug.sold_to || '販売先不明'}) → 記録:${d.set == null ? '未設定' : (d.set ? d.set + '%OFF' : '割引なし')}` }));
     if (r.pos === 'none') out.pos.push(Object.assign({}, base, { detail: 'お会計(POS)に、同じ日・金額の会計がありません' }));
@@ -1687,7 +1688,7 @@ function computeAlerts() {
 }
 function updateBell() {
   const el = document.getElementById('bell-count'); if (!el) return;
-  const a = computeAlerts(), n = a.noissue.length + a.manual.length + a.disc.length + a.pos.length + (dbUsageMB != null && dbUsageMB >= DB_WARN_MB ? 1 : 0);
+  const a = computeAlerts(), n = a.noissue.length + a.manual.length + a.plat.length + a.disc.length + a.pos.length + (dbUsageMB != null && dbUsageMB >= DB_WARN_MB ? 1 : 0);
   el.textContent = n > 99 ? '99+' : String(n); el.style.display = n ? 'block' : 'none';
 }
 function openAlerts() {
@@ -1701,6 +1702,7 @@ function openAlerts() {
     (dbUsageMB != null && dbUsageMB >= DB_WARN_MB ? `<div style="margin-bottom:16px;padding:10px;border:1px solid var(--danger);border-radius:8px;font-size:.85rem"><b>⚠ データベースの容量が、${dbUsageMB}MB になりました</b><div style="color:var(--text3);font-size:.75rem;margin-top:4px">無料プランの上限は${DB_LIMIT_MB}MBです(超えると、新しい記録が保存できなくなります)。早めに、有料プランへの切り替えか、古いデータの整理を検討してください。</div></div>` : '') +
     sec('noissue', '発券データにない券(保存済み)', '台帳にない番号の券です。発券の記録漏れか、番号の読み違いの可能性があります(写真と見比べて、台帳を直すか、番号を直してください)') +
     sec('manual', '手入力された券', '写真から読み取らず、手で入力された券(なぜ手入力かを、メモに残せます)') +
+    sec('plat', '【プラペン確認】', 'プラチナムペントハウス券(銀座並木通り)。番号は手入力です。写真と見比べて、番号が合っているか確認してください') +
     sec('disc', '割引の券なのに、割引が反映されていない', '台帳に取引先販売の割引がある券で、記録の割引が違う・未設定のもの(店舗にPOSの修正を依頼し、直ったら「開く」で割引を設定します)') +
     sec('pos', 'お会計(POS)と合わない券', 'お会計のデータがある日で、同じ店舗・日・金額の会計が見つからない券') +
     `<div style="text-align:right"><button class="btn-small" onclick="closeStoreModal()">閉じる</button></div>`, 640);
@@ -1882,7 +1884,12 @@ async function loadReadsView() {
     const since = new Date(Date.now() - days * 86400000).toISOString();
     const rows = await fetchPaged('scan_reads?select=*&created_at=gte.' + encodeURIComponent(since) + '&order=created_at.desc,id.desc');
     readsLoaded = true;
-    const reads = rows.filter(r => r.event === 'read'), finals = rows.filter(r => r.event === 'final');
+    const finals = rows.filter(r => r.event === 'final');
+    // プラチナムペントハウス券(数字だけの番号)は、読み取りの対象外。成功・失敗の集計から外す
+    const platShots = new Set(finals.filter(f => f.final_method === 'プラペン確認' || /^[0-9]{1,2}$/.test(String(f.final_number || ''))).map(f => f.shot_id));
+    const allReads = rows.filter(r => r.event === 'read');
+    const reads = allReads.filter(r => r.outcome !== 'plat_manual' && !platShots.has(r.shot_id));
+    const platN = allReads.length - reads.length;
     const finalByShot = new Map(); finals.forEach(f => { if (f.shot_id && !finalByShot.has(f.shot_id)) finalByShot.set(f.shot_id, f); });
     const okSet = new Set(['auto', 'auto_unissued']);
     const cls = r => okSet.has(r.outcome) ? 'ok' : (r.outcome === 'fail' || r.outcome === 'error') ? 'ng' : 'pick';
@@ -1910,7 +1917,7 @@ async function loadReadsView() {
     document.getElementById('reads-wrong').innerHTML = wr.length ? `<div class="table-scroll"><table><thead><tr><th>撮影日時</th><th>店舗</th><th>カメラが決めた番号</th><th>実際に記録された番号</th><th>端末</th></tr></thead><tbody>${wr.slice(0, 60).map(r => { const f = finalByShot.get(r.shot_id); return `<tr><td>${escH(new Date(r.created_at).toLocaleString('ja-JP'))}</td><td>${escH(r.store_name)}</td><td>${escH(r.read_number)}</td><td>${escH(f.final_number)}(${escH(f.final_method)})</td><td>${escH(devKey(r.device))}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="hint">読み違いは、ありません。</div>';
     const fl = reads.filter(r => cls(r) === 'ng').slice(0, 60);
     document.getElementById('reads-fails').innerHTML = fl.length ? `<div class="table-scroll"><table style="font-size:.78rem"><thead><tr><th>撮影日時</th><th>店舗</th><th>端末</th><th>回目</th><th>写真(幅×高さ・KB)</th><th>明るさ</th><th>白飛び%</th><th>鮮明さ</th><th>券の幅</th><th>回数</th><th>秒</th></tr></thead><tbody>${fl.map(r => { const im = r.image || {}, q = im.q || {}; return `<tr><td>${escH(new Date(r.created_at).toLocaleString('ja-JP'))}</td><td>${escH(r.store_name)}</td><td>${escH(devKey(r.device))}</td><td>${r.attempt || ''}</td><td>${im.w || '?'}×${im.h || '?'} / ${im.kb || '?'}KB</td><td>${q.mean ?? ''}</td><td>${q.sat ?? ''}</td><td>${q.lap ?? ''}</td><td>${q.rectW ?? '見つからず'}</td><td>${r.passes ?? ''}</td><td>${r.secs ?? ''}</td></tr>`; }).join('')}</tbody></table></div><div class="hint">明るさ(100未満は暗い)/ 白飛び(5%超は、光が反射)/ 鮮明さ(40未満は、ぼけ)/ 券の幅(0.6未満は、券が小さい)</div>` : '<div class="hint">失敗した撮影は、ありません。</div>';
-    st.textContent = `${reads.length}件を読み込みました`;
+    st.textContent = `${reads.length}件を読み込みました` + (platN ? `(プラペン券の撮影${platN}件は、集計に入れていません)` : '');
   } catch (e) { st.textContent = '読み込みに失敗しました: ' + (e.message || e); }
 }
 let yutaiLoaded = false, yutaiRows = [], yutaiPos = [];
