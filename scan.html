@@ -286,7 +286,7 @@
 </div>
 
 <script>
-const APP_VER = '1210e';
+const APP_VER = '1210f';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -681,7 +681,7 @@ function renderFailed() {
   box.replaceChildren(...nodes);
 }
 // 記録の前に、「本当に記録しますか?」を表示する(押し間違いを防ぐため)
-function clearConfirm() { $('confirm-box').replaceChildren(); $('btn-record-next').parentElement.style.display = ''; }
+function clearConfirm() { $('confirm-box').replaceChildren(); const cf = document.getElementById('confirm-full'); if (cf) cf.remove(); $('btn-record-next').parentElement.style.display = ''; }
 function askConfirm(mode) {
   const row = buildRow();
   if (!row) return;
@@ -704,18 +704,29 @@ function askConfirm(mode) {
   no.addEventListener('click', () => clearConfirm());
   yes.addEventListener('click', () => go('next'));
   only.addEventListener('click', () => go('only'));
-  const big = 'font-size:1.35rem;font-weight:700;margin:2px 0 10px';
-  $('btn-record-next').parentElement.style.display = 'none';      // 確認を出している間は、下の「記録する」を隠す(押す場所を、はい/やめる だけにする)
-  $('confirm-box').replaceChildren(
-    el('div', { className: 'msg warn' }, [
-      el('div', { style: 'font-weight:700;margin-bottom:8px', textContent: '本当に記録しますか?' }),
-      el('div', { style: 'font-size:.85rem;opacity:.85;margin-bottom:10px', textContent: `${row.store_name} / ${row.used_date}` }),
-      el('div', { textContent: '① お会計の金額と合っていますか?' }),
-      el('div', { style: big, textContent: amt + (row.staff_discount ? '(スタッフ割)' : '') }),
-      el('div', { textContent: '② 券の番号と見比べましたか?' }),
-      el('div', { className: 'mono', style: big.replace('margin:2px 0 10px', 'margin:2px 0 0'), textContent: row.ticket_number })
-    ]),
-    yes, no, only);
+  yes.style.cssText = 'margin-top:32px;font-size:1.6rem;padding:30px';
+  no.style.cssText = 'width:100%;margin-top:12px;padding:18px;font-size:1.15rem';
+  $('btn-record-next').parentElement.style.display = 'none';
+  const dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(row.used_date || ''));
+  const dtxt = dm ? `${+dm[2]}月${+dm[3]}日(${'日月火水木金土'[new Date(+dm[1], +dm[2] - 1, +dm[3]).getDay()]})` : String(row.used_date || '');
+  const lab = (t) => el('div', { style: 'font-size:1rem;opacity:.8;margin-top:22px', textContent: t });
+  const old = document.getElementById('confirm-full'); if (old) old.remove();
+  const full = el('div', { id: 'confirm-full', style: 'position:fixed;inset:0;z-index:99990;background:var(--bg);overflow:auto;padding:calc(env(safe-area-inset-top) + 20px) 16px 40px' }, [
+    el('div', { style: 'max-width:720px;margin:0 auto;text-align:center;min-height:calc(100vh - 60px);display:flex;flex-direction:column;justify-content:center' }, [
+      el('div', { style: 'font-size:1.2rem;font-weight:700;color:var(--warn)', textContent: '券と見比べてください' }),
+      el('div', { style: 'font-size:1rem;opacity:.85;margin-top:6px', textContent: row.store_name }),
+      lab('利用日'),
+      el('div', { style: 'font-size:clamp(2.4rem,11vw,5.5rem);font-weight:800;line-height:1.2', textContent: dtxt }),
+      el('div', { style: 'font-size:1rem;opacity:.7', textContent: dm ? dm[1] + '年' : '' }),
+      lab('券番号'),
+      el('div', { className: 'mono', style: 'font-size:clamp(2.6rem,12.5vw,7rem);font-weight:800;line-height:1.2;letter-spacing:.02em;word-break:break-all', textContent: row.ticket_number }),
+      lab('金額'),
+      el('div', { style: 'font-size:clamp(1.8rem,8vw,3.4rem);font-weight:700', textContent: amt + (row.staff_discount ? '(スタッフ割)' : '') }),
+      yes, no, only
+    ])
+  ]);
+  document.body.appendChild(full);
+  try { full.scrollTop = 0; } catch (e) {}
 }
 $('btn-record-next').addEventListener('click', () => askConfirm('next'));
 $('btn-record').addEventListener('click', () => askConfirm('only'));
