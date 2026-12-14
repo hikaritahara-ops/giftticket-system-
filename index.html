@@ -557,6 +557,7 @@
     <span class="user-email" id="user-email"></span>
     <span id="last-updated" style="font-size:0.72rem;color:var(--text3)"></span>
     <button class="btn-config" id="bell-btn" onclick="openAlerts()" title="確認が必要なもの(手入力・割引・お会計と合わない券)" style="position:relative">🔔<span id="bell-count" style="display:none;position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--danger,#e5484d);color:#fff;font-size:.68rem;line-height:18px;text-align:center;font-weight:700"></span></button>
+    <button class="btn-config" onclick="openManual()" title="使い方(取扱説明書)を開きます">？ 使い方</button>
     <button class="btn-config" onclick="toggleConfig()">⚙ 設定</button>
     <button class="btn-logout" onclick="doLogout()">ログアウト</button>
   </div>
@@ -691,7 +692,6 @@
           <div class="lbl">削除(修正前の行)</div>
         </div>
       </div>
-      <div class="hint">重複判定は「店舗名 + 日付 + 金額 + 顧客名」の組み合わせで行っています。同じCSVを何度読み込んでも、二重登録されません。POSで会計が修正された場合は、そのCSVに含まれる「店舗×日」の、修正前の行を削除して、修正後の行を取り込みます(削除される行は、プレビューに「削除(修正前)」と出ます)。</div>
       <div class="hint" id="pos-cancel-note" style="display:none;border-left:3px solid var(--danger);padding-left:10px"></div>
       <div class="table-scroll">
         <table>
@@ -743,8 +743,7 @@
           <button class="btn-small" id="pos-filter-apply-btn">絞り込む</button>
         </div>
       </div>
-      <div class="hint">「対象月」と「期間(開始日・終了日)」は両方指定すると、両方の条件を満たすものだけに絞り込まれます。期間だけ使いたい場合は「対象月」を「すべての月」のままにしてください。</div>
-      <div class="hint" id="pos-store-view-hint">このタブを開くと、Supabaseに保存済みのお会計データを自動で読み込み、店舗別に表示します(最新の月を表示。最新にしたいときは「再読み込み」)。店舗名をクリックすると明細が開きます。</div>
+      <div class="hint" id="pos-store-view-hint"></div>
       <div id="pos-store-view-body" style="margin-top:1rem"></div>
     </div>
 
@@ -767,7 +766,6 @@
     <div class="card" id="ledger-card" style="display:none">
       <h2><div class="left"><span class="step-num">2</span>ギフチケの台帳(ナンバリング表) — 取引先販売の割引の登録</div></h2>
       <div class="stats-row" id="ledger-stats"></div>
-      <div class="hint">出庫者の欄に「20%OFF」「10%引」などの記載がある券を、券番号ごとに登録します(販売先と割引率)。お会計(POS)の取り込みとは別のものです。何度読み込んでも、二重にはなりません。</div>
       <label style="display:flex;gap:8px;align-items:center;margin:.6rem 0"><input type="checkbox" id="ledger-addall"> <span>割引のない券で、システムの台帳にない券(<b id="ledger-other-n">0</b>件)も追加する(通常は、チェックなしでかまいません)</span></label>
       <div class="table-scroll"><table><thead><tr><th>状態</th><th>券番号</th><th>割引</th><th>販売先(台帳の出庫者)</th></tr></thead><tbody id="ledger-tbody"></tbody></table></div>
       <div style="margin-top:1.2rem;display:flex;gap:10px;align-items:center">
@@ -780,7 +778,6 @@
     <div class="card" id="ticket-preview-card" style="display:none">
       <h2><div class="left"><span class="step-num">2</span>プレビュー・件数確認</div></h2>
       <div class="stats-row" id="ticket-stats-row"></div>
-      <div class="hint">券番号の頭文字(A/B/C/P)からコースを自動判定しています。既存の券番号は情報が上書き更新され、新しい券番号は追加されます(Upsert)。</div>
       <div class="table-scroll">
         <table>
           <thead>
@@ -822,7 +819,7 @@
           <button class="btn-small" id="ticket-filter-apply-btn">絞り込む</button>
         </div>
       </div>
-      <div class="hint" id="ticket-store-view-hint">このタブを開くと、Supabaseに保存済みの発券データを自動で読み込み、出庫先(店舗)別に表示します(最新の月を表示。最新にしたいときは「再読み込み」)。出庫先名をクリックすると明細が開きます。</div>
+      <div class="hint" id="ticket-store-view-hint"></div>
       <div id="ticket-store-view-body" style="margin-top:1rem"></div>
     </div>
 
@@ -832,7 +829,6 @@
   <div class="page active" id="page-store">
     <div class="card">
       <h2><div class="left">ギフチケカメラ(店舗が記録した券)</div></h2>
-      <div class="hint">店舗が記録画面で記録した券の一覧です。表の見出し(記録日時・店舗・券番号・利用日など)を押すと、その順に並べ替えられます(もう一度押すと逆順)。お会計(POS)データと、店舗・利用日・金額で突合します。AI(Gemini)の読取結果(照合結果)とは、ここでは突合しません。券の写真は、右端の「📷 見る」で見られます。「⬇ 保存」で、その写真だけを保存できます(店舗へ送るときに便利です)。まとめて保存するときは、上の「📷 写真をまとめて保存(ZIP)」を使います。</div>
       <div id="store-summary" style="display:flex;gap:12px;flex-wrap:wrap;margin:1rem 0"></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem">
         <div><label style="display:block;font-size:0.72rem;color:var(--text3)">店舗</label><select id="store-filter-store" onchange="renderStoreView()"><option value="">すべて</option></select></div>
@@ -849,16 +845,12 @@
         <button class="btn-small" onclick="exportStoreExcel()">📥 Excelで出力</button>
         <button class="btn-small" onclick="downloadPhotosZip('gift')">📷 写真をまとめて保存(ZIP)</button>
       </div>
-      <div class="hint">「Excelで出力」は、いま表示している条件(店舗・利用月・突合・券番号)の記録を出力します。「全件」シートと、店舗ごとのシートに分かれます。「写真をまとめて保存」は、同じ条件の券の写真を、店舗ごとのフォルダに分けたZIPで保存します(月末のバックアップにも使えます)。</div>
       <div id="store-view-body"></div>
       <h3 style="margin:1.6rem 0 .4rem;font-size:1rem">読み取り状況(どの店舗の、いつの分が、まだ読み取られていないか)</h3>
-      <div class="hint">お会計(POS)にチケットの会計がある日のうち、ギフチケカメラの記録がまだない日が <b style="color:var(--danger)">未</b> です。右の「未読み取りの日」に、日付を並べています。上の「利用月」で月を切り替えられます(「すべて」のときは、最新の月)。</div>
       <div id="store-coverage"></div>
       <h3 style="margin:1.6rem 0 .4rem;font-size:1rem">店舗・日付ごとの合計の突合(ギフチケカメラの記録 と お会計データ)</h3>
-      <div class="hint">お客様名がないため、「店舗」「利用日」「金額」の<b>合計</b>で突き合わせます。ギフチケカメラの記録の想定金額の合計と、お会計データのうち券の金額(スタッフ割の金額も含む)の会計の合計が、一致すれば「一致」です。違えば「差額」が出ます。</div>
       <div id="store-agg"></div>
       <h3 style="margin:1.6rem 0 .4rem;font-size:1rem">お会計はあるが、ギフチケカメラの記録がない(候補)</h3>
-      <div class="hint">お会計データに、券の金額(スタッフ割の金額も含む)と同じ会計があり、ギフチケカメラの記録と結びつかなかったものです。まだ記録していない券や、同じ金額の別の会計も含まれるので、「候補」として見てください。</div>
       <div id="store-pos-only"></div>
     </div>
   </div>
@@ -867,7 +859,6 @@
   <div class="page" id="page-reads">
     <div class="card">
       <h2><div class="left">カメラの読み取り状況(端末・店舗ごと)</div></h2>
-      <div class="hint">店舗がギフチケカメラで券を撮るたびに、裏で自動的に取っている記録です。写真そのものやお客様の情報は含みません。店舗の画面には、何も表示されません。<br>「自動で読めた」=カメラが番号を決めた / 「選んでもらった」=候補から店舗が選んだ / 「失敗」=読めなかった。「読み違い」=カメラが決めた番号と、実際に記録された番号が違ったもの。</div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:1rem 0">
         <div><label style="display:block;font-size:0.72rem;color:var(--text3)">期間</label><select id="reads-days" onchange="loadReadsView()"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option></select></div>
         <button class="btn" onclick="loadReadsView()">再読み込み</button>
@@ -888,7 +879,6 @@
   <div class="page" id="page-yutai">
     <div class="card">
       <h2><div class="left">優待券(店舗が撮影した優待券)</div></h2>
-      <div class="hint">店舗が撮影・保存した優待券の写真と番号です。AIでは読み取りません。金額ではなく、<b>店舗×日付ごとの枚数</b>を、お会計(POS)の「株主KeyHolder請求」の件数と比べます。券の写真は、「📷 見る」で開けます。</div>
       <div id="yutai-summary" style="display:flex;gap:12px;flex-wrap:wrap;margin:1rem 0"></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem">
         <div><label style="display:block;font-size:0.72rem;color:var(--text3)">店舗</label><select id="yutai-filter-store" onchange="renderYutai()"><option value="">すべて</option></select></div>
@@ -904,7 +894,6 @@
         <button class="btn-small" onclick="downloadPhotosZip('yutai')">📷 写真をまとめて保存(ZIP)</button>
       </div>
       <h3 style="margin:1rem 0 .4rem;font-size:1rem">読み取り状況(どの店舗の、いつの分が、まだ撮影されていないか)</h3>
-      <div class="hint">お会計(POS)に優待券の処理がある日のうち、優待券の撮影・記録がまだない日が <b style="color:var(--danger)">未</b> です。右の「未撮影の日」に、日付を並べています。上の「月」で月を切り替えられます(「すべて」のときは、最新の月)。</div>
       <div id="yutai-coverage"></div>
       <h3 style="margin:1rem 0 .4rem;font-size:1rem">店舗×日付ごとの突合(撮影枚数 と POSの優待処理の枚数)</h3>
       <div id="yutai-agg"></div>
@@ -912,7 +901,6 @@
       <div id="yutai-list"></div>
       <details style="margin-top:1.4rem">
         <summary style="cursor:pointer;color:var(--text2);font-size:.9rem">POSの優待処理の明細(お客様名つき)</summary>
-        <div class="hint">差がある日に、どのお客様の分が足りないか探すときに使ってください。店舗・月の絞り込みに連動します。</div>
         <div id="yutai-pos"></div>
       </details>
     </div>
@@ -930,7 +918,6 @@
       </div>
       <input type="file" id="sold-file-input" accept=".xlsx,.xls" multiple style="display:none">
       <div class="filename" id="sold-filename"></div>
-      <div class="hint" style="margin-top:.8rem">個人情報の扱い: <b>お名前・会員№</b>は保存しますが、<b>電話番号は読み取りません</b>。</div>
       <details style="margin-top:1rem">
         <summary style="cursor:pointer;color:var(--text2);font-size:.85rem">過去分の一括取り込み(初回のみ): ギフチケ管理表(マスターExcel)から読み込む</summary>
         <div class="dropzone" id="sold-master-dropzone" style="margin-top:.8rem">
@@ -983,7 +970,7 @@
           <button class="btn-small" id="sold-filter-apply-btn">絞り込む</button>
         </div>
       </div>
-      <div class="hint" id="sold-store-view-hint">このタブを開くと、保存済みの販売データを自動で読み込みます。</div>
+      <div class="hint" id="sold-store-view-hint"></div>
       <div id="sold-store-view-body" style="margin-top:1rem"></div>
     </div>
 
@@ -1143,6 +1130,12 @@ function saveConfig() {
   currentSession = null;
   initSupabaseClient();
   showLogin();
+}
+
+// 使い方(取扱説明書)を、いま開いているタブの説明の位置で開く
+function openManual() {
+  const cur = document.querySelector('.page.active');
+  window.open('manual.html' + (cur ? '#' + cur.id : ''), 'giftticket-manual');
 }
 
 function switchPage(pageId, btn) {
@@ -1389,6 +1382,18 @@ function exportStoreExcel() {
   };
   const sorted = rows.slice().sort((a, b) => String(a.log.used_date).localeCompare(String(b.log.used_date)) || String(a.log.ticket_number).localeCompare(String(b.log.ticket_number)));
   const wb = XLSX.utils.book_new();
+  // マスターExcelの「POS照合貼付」シートに、そのまま貼れる並び(券番号・使用店舗・利用日)。先頭のシート。A2から貼る
+  {
+    const aoa = [['券番号', '使用店舗', '利用日(ここに貼り付け)']];
+    sorted.forEach(r => {
+      const l = r.log, d = String(l.used_date || '').slice(0, 10), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+      const cell = m ? { t: 'n', v: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569, z: 'yyyy-mm-dd' } : '';
+      aoa.push([l.ticket_number || '', l.store_name || '', cell]);
+    });
+    const wsP = XLSX.utils.aoa_to_sheet(aoa);
+    wsP['!cols'] = [{ wch: 12 }, { wch: 24 }, { wch: 22 }];
+    XLSX.utils.book_append_sheet(wb, wsP, 'POS照合貼付用');
+  }
   const cols = [10, 16, 12, 18, 8, 10, 14, 10, 28, 10, 10, 18, 28, 12, 24].map(w => ({ wch: w }));
   const add = (name, list) => {
     const ws = XLSX.utils.json_to_sheet(list.map(toObj));
@@ -1452,7 +1457,7 @@ function renderStoreCoverage() {
     const state = any === 0 ? '<span style="color:var(--text3)">会計なし</span>' : (un.length === 0 ? '<span style="color:var(--ok)">すべて読み取り済み</span>' : `<b style="color:var(--danger)">${un.length}日 / ${yen(unAmt)}</b>`);
     return `<tr><td style="white-space:nowrap;position:sticky;left:0;background:var(--bg2,#121a2b)">${escH(sn)}</td>${tds}<td style="text-align:right;white-space:nowrap">${state}</td><td style="font-size:0.75rem;min-width:140px">${un.length ? M + '/' + un.join('、') : ''}</td></tr>`;
   }).join('');
-  box.innerHTML = `<div class="hint"><b>${Y}年${M}月</b>:未読み取りの日は、全体で <b style="color:var(--danger)">${totalUn}日分 / ${yen(totalAmt)}</b>。 ✓=お会計と一致 / △=差額あり / <span style="color:var(--danger);font-weight:700">未</span>=会計あり・記録なし / ○=記録あり(お会計は未取込) / 記=記録はあるが会計なし / ·=なし。マスにカーソルを置くと詳細が出ます。</div>` +
+  box.innerHTML = `<div class="hint"><b>${Y}年${M}月</b>:未読み取りの日は、全体で <b style="color:var(--danger)">${totalUn}日分 / ${yen(totalAmt)}</b>。 ✓=お会計と一致 / △=差額あり / <span style="color:var(--danger);font-weight:700">未</span>=会計あり・記録なし / ○=記録あり(お会計は未取込) / 記=記録はあるが会計なし / ·=なし</div>` +
     `<div class="table-scroll"><table style="font-size:0.78rem"><thead><tr>${head}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
 }
 function renderStoreAgg() {
@@ -2036,7 +2041,7 @@ function renderYutaiCoverage() {
     const state = any === 0 ? '<span style="color:var(--text3)">優待の処理なし</span>' : (un.length === 0 ? '<span style="color:var(--ok)">すべて撮影済み</span>' : `<b style="color:var(--danger)">${un.length}日 / ${unN}枚</b>`);
     return `<tr><td style="white-space:nowrap;position:sticky;left:0;background:var(--bg2,#121a2b)">${escH(sn)}</td>${tds}<td style="text-align:right;white-space:nowrap">${state}</td><td style="font-size:0.75rem;min-width:140px">${un.length ? M + '/' + un.join('、') : ''}</td></tr>`;
   }).join('');
-  box.innerHTML = `<div class="hint"><b>${Y}年${M}月</b>:未撮影の日は、全体で <b style="color:var(--danger)">${totalUn}日分 / ${totalN}枚</b>。 ✓=POSと枚数が一致 / △=枚数が違う / <span style="color:var(--danger);font-weight:700">未</span>=POSに優待の処理あり・撮影なし / ○=撮影あり(POSは未取込) / 撮=撮影はあるがPOSに優待の処理なし / ·=なし。マスにカーソルを置くと詳細が出ます。</div>` +
+  box.innerHTML = `<div class="hint"><b>${Y}年${M}月</b>:未撮影の日は、全体で <b style="color:var(--danger)">${totalUn}日分 / ${totalN}枚</b>。 ✓=POSと枚数が一致 / △=枚数が違う / <span style="color:var(--danger);font-weight:700">未</span>=POSに優待の処理あり・撮影なし / ○=撮影あり(POSは未取込) / 撮=撮影はあるがPOSに優待の処理なし / ·=なし</div>` +
     `<div class="table-scroll"><table style="font-size:0.78rem"><thead><tr>${head}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
 }
 // 優待券の入力方法。「写真」は、記録し分ける前の古い記録(読み取りか手入力か不明)
@@ -2075,7 +2080,7 @@ function renderYutai() {
   // POSの優待処理の明細
   const pr = yutaiPos.filter(p => (!fs || p.store_name === fs) && (!fm || String(p.sale_date).slice(0, 7) === fm));
   document.getElementById('yutai-pos').innerHTML = !pr.length ? '<div class="hint">該当する明細はありません。</div>' :
-    `<div class="hint">${pr.length}行 / ${pr.reduce((a, p) => a + yutaiUnits(p), 0)}枚(1人で2枚使ったお会計は、1行に金額がまとまって出るので、金額 ÷ ¥22,000 で枚数を数えています)</div><div class="table-scroll"><table><thead><tr><th>会計日</th><th>店舗</th><th>お客様名</th><th>枚数</th></tr></thead><tbody>` +
+    `<div class="hint">${pr.length}行 / ${pr.reduce((a, p) => a + yutaiUnits(p), 0)}枚</div><div class="table-scroll"><table><thead><tr><th>会計日</th><th>店舗</th><th>お客様名</th><th>枚数</th></tr></thead><tbody>` +
     pr.slice(0, 400).map(p => `<tr><td>${escH(String(p.sale_date).slice(0, 10))}</td><td>${escH(rev[p.store_name] || p.store_name)}</td><td>${escH(p.customer_name || '')}</td><td>${yutaiUnits(p)}枚${yutaiUnits(p) > 1 ? ' <span style="color:var(--warn)">(¥' + Number(p.sales_amount).toLocaleString() + ')</span>' : ''}</td></tr>`).join('') + '</tbody></table></div>' + (pr.length > 400 ? '<div class="hint">先頭の400件だけ表示しています。</div>' : '');
 }
 function exportYutaiExcel() {
@@ -3429,7 +3434,7 @@ async function loadPosStoreView() {
   try {
     posAllSavedRows = await fetchAllPosSales(['store_name','card_type','sale_date','sales_amount','customer_name']);
     await loadMatchedPosKeys();
-    hint.textContent = `保存済み ${posAllSavedRows.length.toLocaleString()} 件を読み込みました。店舗名をクリックすると明細が開きます。「✅読取済」は、ギフチケカメラの記録(チケットカメラ)に、同じ店舗・日付・金額の記録がある行です。`;
+    hint.textContent = `保存済み ${posAllSavedRows.length.toLocaleString()} 件を読み込みました。`;
     populatePosMonthFilter();
     posViewLoaded = true;
     renderPosStoreView();
@@ -3701,7 +3706,7 @@ async function loadTicketStoreView() {
   hint.textContent = '読み込み中...'; body.innerHTML = '';
   try {
     ticketAllSavedRows = await fetchAllIssuedTickets(['ticket_number','course','issued_date','destination']);
-    hint.textContent = `保存済み ${ticketAllSavedRows.length.toLocaleString()} 件を読み込みました。出庫先名をクリックすると明細が開きます。`;
+    hint.textContent = `保存済み ${ticketAllSavedRows.length.toLocaleString()} 件を読み込みました。`;
     populateTicketFilters();
     ticketViewLoaded = true;
     renderTicketStoreView();
