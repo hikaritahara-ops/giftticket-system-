@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>使い方 | ギフチケ照合管理システム</title>
+<style>
+  :root { --text:#1f2328; --text2:#57606a; --border:#d8dee4; --bg:#f6f8fa; --accent:#2f6fde; --ok:#2b9a5b; --warn:#F08C00; --danger:#E8322E; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif; color:var(--text); background:#fff; line-height:1.75; font-size:15px; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--border); padding:12px 20px; display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:1.05rem; margin:0; }
+  header .print { margin-left:auto; border:1px solid var(--border); background:#fff; border-radius:6px; padding:5px 12px; cursor:pointer; font-size:.85rem; }
+  .wrap { display:flex; max-width:1100px; margin:0 auto; }
+  nav.toc { width:230px; flex-shrink:0; padding:20px 12px; position:sticky; top:52px; align-self:flex-start; max-height:calc(100vh - 52px); overflow:auto; }
+  nav.toc a { display:block; padding:5px 10px; border-radius:6px; color:var(--text2); text-decoration:none; font-size:.88rem; }
+  nav.toc a:hover, nav.toc a.on { background:var(--bg); color:var(--accent); }
+  main { flex:1; padding:12px 28px 80px; min-width:0; }
+  section { padding-top:20px; border-bottom:1px solid var(--border); padding-bottom:22px; scroll-margin-top:60px; }
+  section:last-child { border-bottom:none; }
+  h2 { font-size:1.2rem; margin:10px 0 6px; }
+  h3 { font-size:1rem; margin:18px 0 4px; }
+  p { margin:6px 0; }
+  ul, ol { margin:6px 0; padding-left:1.4em; }
+  table { border-collapse:collapse; width:100%; margin:8px 0; font-size:.9rem; }
+  th, td { border:1px solid var(--border); padding:6px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--bg); }
+  td.m { text-align:center; font-weight:700; width:3.5em; }
+  .btn { display:inline-block; border:1px solid var(--border); border-radius:5px; padding:0 6px; background:var(--bg); font-size:.85em; white-space:nowrap; }
+  .note { border-left:3px solid var(--warn); background:#fff8ec; padding:8px 12px; margin:10px 0; font-size:.92rem; }
+  .tip { border-left:3px solid var(--accent); background:#f1f6ff; padding:8px 12px; margin:10px 0; font-size:.92rem; }
+  .flow { counter-reset:f; list-style:none; padding:0; }
+  .flow li { position:relative; padding-left:2.2em; margin:8px 0; }
+  .flow li::before { counter-increment:f; content:counter(f); position:absolute; left:0; top:.1em; width:1.6em; height:1.6em; border-radius:50%; background:var(--accent); color:#fff; text-align:center; line-height:1.6em; font-size:.85rem; font-weight:700; }
+  .red { color:var(--danger); font-weight:700; }
+  svg.fig { width:100%; max-width:680px; height:auto; display:block; margin:10px 0; }
+  svg.fig .t, svg.fig .ts, svg.fig .th { font-family:inherit; fill:#444441; }
+  svg.fig .t, svg.fig .th { font-size:14px; } svg.fig .th { font-weight:700; } svg.fig .ts { font-size:12px; }
+  svg.fig .arr { stroke:#5F5E5A; stroke-width:1.5; fill:none; }
+  svg.fig .c-teal rect { fill:#E1F5EE; stroke:#0F6E56; } svg.fig .c-teal .th { fill:#085041; } svg.fig .c-teal .ts { fill:#0F6E56; }
+  svg.fig .c-purple rect { fill:#EEEDFE; stroke:#534AB7; } svg.fig .c-purple .th { fill:#3C3489; } svg.fig .c-purple .ts { fill:#534AB7; }
+  svg.fig .c-coral rect { fill:#FAECE7; stroke:#993C1D; } svg.fig .c-coral .th { fill:#712B13; } svg.fig .c-coral .ts { fill:#993C1D; }
+  svg.fig .c-gray rect { fill:#F1EFE8; stroke:#5F5E5A; } svg.fig .c-gray .th { fill:#444441; } svg.fig .c-gray .ts { fill:#5F5E5A; }
+  svg.fig rect { stroke-width:0.8; }
+  svg.fig rect.c-teal { fill:#E1F5EE; stroke:#0F6E56; } svg.fig rect.c-purple { fill:#EEEDFE; stroke:#534AB7; } svg.fig rect.c-coral { fill:#FAECE7; stroke:#993C1D; }
+  @media (max-width:800px) { nav.toc { display:none; } main { padding:8px 16px 60px; } }
+  @media print { header .print, nav.toc { display:none; } header { position:static; } section { break-inside:avoid-page; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ギフチケ照合管理システム　使い方</h1>
+  <button class="print" onclick="window.print()">🖨 印刷・PDF保存</button>
+</header>
+<div class="wrap">
+<nav class="toc" id="toc">
+  <a href="#flow">月次の流れ(管理者)</a>
+  <a href="#page-sold">🛒 販売データ取り込み</a>
+  <a href="#page-ticket">🎟 発券データ取り込み</a>
+  <a href="#page-pos">💳 POS取り込み</a>
+  <a href="#page-store">🏪 ギフチケカメラ</a>
+  <a href="#page-yutai">🎁 優待券</a>
+  <a href="#page-reads">📊 読み取り状況</a>
+  <a href="#bell">🔔 ベル通知</a>
+  <a href="#mechanism">🧩 照合のしくみ(絵)</a>
+  <a href="#page-dashboard">📋 照合結果(利用停止中)</a>
+</nav>
+<main>
+
+<section id="flow">
+  <h2>月次の流れ(管理者)</h2>
+  <ol class="flow">
+    <li><b>WEB本社からPOSデータを取得する</b><br>
+      WEB本社 ＞ カード売上照会 で、次のように設定してCSVを出力します。
+      <table>
+        <tr><th style="width:22%">項目</th><th>設定</th></tr>
+        <tr><td>集計期間</td><td>照合したい期間(開始日〜終了日)</td></tr>
+        <tr><td>店舗</td><td>全店舗(「全店舗を対象にする ➡」)</td></tr>
+        <tr><td>カード</td><td>「ﾁｹｯﾄ」<b>だけ</b>を右の枠へ</td></tr>
+      </table>
+      <div class="note">右の枠に他のカードが残っていると、照合結果がずれます。先に「⬅全カードの対象を解除」を押してから「ﾁｹｯﾄ」だけを移すと確実です。期間内にデータがない店舗は表示されませんが、エラーではありません。</div>
+    </li>
+    <li><b>CSVを取り込む</b> … <a href="#page-pos">💳 POS取り込み</a> タブへドロップします。</li>
+    <li><b>ギフチケカメラの記録と照らし合わせる</b> … <a href="#page-store">🏪 ギフチケカメラ</a> タブで <span class="btn">再読み込み</span> を押し、「読み取り状況」に <span class="red">未</span> がないか確認します。<span class="red">△</span>(差額あり)も、あわせて見ます。</li>
+    <li><b>🔔 ベルを確認する</b> … 手入力・プラペン確認・割引・お会計と合わない券などが、ここに集まります。「開く」で写真を見て、メモを書き、「確認済み」にします。(<a href="#bell">くわしくは</a>)</li>
+    <li><b>Excelを出力する</b> … <span class="red">未</span> がなくなったら <span class="btn">Excelで出力</span> を押します。いま表示している条件の記録が、「全件」と店舗別のシートに出ます。
+      <div class="note">列の並びは、従来の使用分台帳とは違います。台帳の形に揃える作業は、見本の提供待ちです(そのまま台帳には貼れません)。</div></li>
+  </ol>
+</section>
+
+<section id="page-sold">
+  <h2>🛒 販売データ取り込み</h2>
+  <h3>① 店舗別の在庫管理表(Excel)を読み込む</h3>
+  <ul>
+    <li>各店舗から集めた在庫管理表(ギフトチケット在庫状況)を、17店舗分まとめてドロップできます。各タブのナンバリング・販売日・販売金額・会員№を読み取ります。</li>
+    <li>過去分の一括取り込み(初回のみ)は、ギフチケ管理表(マスターExcel)の「通常」「ライン」タブから、販売経路(EC・LINE・店舗)・販売金額・使用状況を取り込みます。EC・LINEの販売分は、今のところこちらからのみ取り込めます。</li>
+  </ul>
+  <div class="tip"><b>個人情報の扱い</b>　お名前・会員№は保存しますが、電話番号は読み取りません。</div>
+  <h3>③ 保存済みの販売データを見る</h3>
+  <p>このタブを開くと、保存済みの販売データを自動で読み込みます。</p>
+</section>
+
+<section id="page-ticket">
+  <h2>🎟 発券データ取り込み</h2>
+  <h3>① 在庫管理表Excelを読み込む</h3>
+  <p>次のどちらかのExcelをドロップします。</p>
+  <ul>
+    <li><b>シスクから届いた「在庫管理表….xlsx」</b> … 中の「ギフチケ管理表」タブを自動で読み取ります。</li>
+    <li><b>ギフチケの台帳「ナンバリング表」</b> … 取引先に販売した券の割引(10%・20%)を登録します。</li>
+  </ul>
+  <h3>② プレビュー・件数確認(在庫管理表のとき)</h3>
+  <ul>
+    <li>券番号の頭文字(A/B/C/P)から、コースを自動で判定します。</li>
+    <li>すでにある券番号は情報を上書きし、新しい券番号は追加します。何度取り込んでも二重にはなりません。</li>
+  </ul>
+  <h3>② 取引先販売の割引の登録(ナンバリング表のとき)</h3>
+  <ul>
+    <li>出庫者の欄に「20%OFF」「10%引」などの記載がある券を、券番号ごとに登録します(販売先と割引率)。</li>
+    <li>お会計(POS)の取り込みとは別のものです。何度読み込んでも二重にはなりません。</li>
+  </ul>
+  <h3>③ 保存済みデータを月・店舗別に見る</h3>
+  <ul>
+    <li>このタブを開くと、保存済みの発券データを自動で読み込み、出庫先(店舗)別に表示します。最新の月が表示されます。最新の状態にしたいときは <span class="btn">↻ 再読み込み</span> を押します。</li>
+    <li>出庫先名をクリックすると、明細が開きます。</li>
+  </ul>
+</section>
+
+<section id="page-pos">
+  <h2>💳 POS取り込み</h2>
+  <h3>① CSVファイルを読み込む</h3>
+  <p>WEB本社からダウンロードした「カード売上照会….csv」を、上の枠へドラッグ&ドロップします(クリックして選んでもかまいません)。</p>
+  <h3>② プレビュー・重複チェック</h3>
+  <table>
+    <tr><th style="width:30%">件数</th><th>意味</th></tr>
+    <tr><td>CSV内の件数</td><td>ファイルに入っている件数</td></tr>
+    <tr><td>重複(取り込み済み)</td><td>すでに取り込んである件数(そのまま残ります)</td></tr>
+    <tr><td>新規取り込み対象</td><td>今回新しく登録される件数(新しい会計と、金額などが直った会計)</td></tr>
+    <tr><td>削除(修正前の行)</td><td>POSで会計が直されたため、新しい行と入れ替わる、修正前の行</td></tr>
+  </table>
+  <ul>
+    <li>重複かどうかは「店舗名＋カード＋日付＋金額＋顧客名」の組み合わせで判定します。同じCSVを何度読み込んでも、二重登録されません。</li>
+    <li><b>変わった所・増えた所だけ</b>が反映されます。変更のない行には、触りません。</li>
+    <li><b>会計が直されたとき</b>:同じ店舗・同じカード・同じ日で、お客様名が同じ行のうち、金額などが変わったものだけを、「削除(修正前)」として新しい行と入れ替えます。新しい行より多くは消えないので、CSVが一部の期間だけでも、他の日が消えることはありません。</li>
+    <li><b>取り消された会計の候補</b>:CSVの日付の範囲内なのに、CSVに無い行が、プレビューに「取り消し?」と出ることがあります。<span class="red">自動では消えません。</span>本当に取り消された会計だけ、チェックを入れてください。チェックを入れた行だけが削除されます。</li>
+  </ul>
+  <div class="tip">取り込みが終わると、保存済みのお会計の表示も自動で更新されます(「取り込み後の保存済みPOS」の件数が、ログに出ます)。</div>
+  <h3>③ 保存済みデータを見る</h3>
+  <ul>
+    <li>このタブを開くと、保存済みのお会計データを自動で読み込み、店舗別に表示します。最新の月が表示されます。最新の状態にしたいときは <span class="btn">↻ 再読み込み</span> を押します。</li>
+    <li>店舗名をクリックすると、明細が開きます。</li>
+    <li>明細の「✅読取済」は、ギフチケカメラの記録に、同じ店舗・日付・金額の記録がある行です。</li>
+    <li>「対象月」と「期間(開始日・終了日)」を両方指定すると、両方の条件を満たすものだけに絞り込まれます。期間だけで絞りたいときは、「対象月」を「すべての月」のままにします。</li>
+  </ul>
+</section>
+
+<section id="page-store">
+  <h2>🏪 ギフチケカメラ</h2>
+  <p>店舗が記録画面(チケットカメラ)で記録した券の一覧です。お会計(POS)データと、<b>店舗・利用日・金額</b>で突き合わせます。AI(Gemini)の読取結果(照合結果タブ)とは、ここでは突き合わせません。</p>
+  <h3>上の4つの件数</h3>
+  <table>
+    <tr><th style="width:30%">件数</th><th>意味</th></tr>
+    <tr><td>ギフチケカメラの記録</td><td>店舗が撮影・記録した件数</td></tr>
+    <tr><td style="color:var(--ok)"><b>お会計と一致</b></td><td>POSの会計とも合っている件数</td></tr>
+    <tr><td style="color:var(--danger)"><b>お会計なし(要確認)</b></td><td>記録はあるのに、POSに会計がない件数</td></tr>
+    <tr><td style="color:var(--warn)"><b>お会計データ未取込</b></td><td>POSデータがまだ入っていない件数</td></tr>
+  </table>
+  <h3>記録の一覧</h3>
+  <ul>
+    <li>表の見出し(記録日時・店舗・券番号・利用日など)を押すと、その順に並べ替えられます。もう一度押すと逆順になります。</li>
+    <li>券の写真は、右端の <span class="btn">📷 見る</span> で見られます。<span class="btn">⬇ 保存</span> で、その写真だけを保存できます(店舗へ送るときに便利です)。</li>
+  </ul>
+  <h3>Excelで出力 / 写真をまとめて保存</h3>
+  <ul>
+    <li><span class="btn">Excelで出力</span> … いま表示している条件(店舗・利用月・突合・券番号)の記録を出力します。「全件」シートと、店舗ごとのシートに分かれます。</li>
+    <li><span class="btn">📷 写真をまとめて保存(ZIP)</span> … 同じ条件の券の写真を、店舗ごとのフォルダに分けたZIPで保存します。月末のバックアップにも使えます。</li>
+  </ul>
+  <div class="note">店舗や利用月で絞り込んでいると、その条件の分だけが出力されます。全店舗分が必要なときは、店舗を「すべて」、利用月を対象の月にしてから出力してください。</div>
+  <h3>読み取り状況</h3>
+  <p>どの店舗の、いつの分が、まだ読み取られていないかを表示します。お会計(POS)にチケットの会計がある日のうち、ギフチケカメラの記録がまだない日が <span class="red">未</span> です。右の「未読み取りの日」に日付が並びます。上の「利用月」で月を切り替えられます(「すべて」のときは最新の月)。マスにカーソルを置くと、その日の詳細が出ます。</p>
+  <table>
+    <tr><th class="m">マーク</th><th style="width:45%">意味</th><th>対応</th></tr>
+    <tr><td class="m" style="color:var(--ok)">✓</td><td>お会計と一致</td><td>対応不要</td></tr>
+    <tr><td class="m" style="color:var(--warn)">△</td><td>差額あり(金額が合わない)</td><td>要確認</td></tr>
+    <tr><td class="m red">未</td><td>お会計あり・記録なし(未読み取り)</td><td>店舗に撮影・記録を依頼</td></tr>
+    <tr><td class="m">○</td><td>記録あり(お会計は未取込)</td><td>POSデータの取り込み待ち</td></tr>
+    <tr><td class="m">記</td><td>記録はあるがお会計なし</td><td>要確認</td></tr>
+    <tr><td class="m">・</td><td>なし(会計も記録もない)</td><td>対応不要</td></tr>
+  </table>
+  <h3>店舗・日付ごとの合計の突合</h3>
+  <p>お客様名がないため、「店舗」「利用日」「金額」の<b>合計</b>で突き合わせます。ギフチケカメラの記録の想定金額の合計と、お会計データのうち券の金額(スタッフ割の金額も含む)の会計の合計が一致すれば「一致」、違えば「差額」が出ます。(絵と、金額の決め方は <a href="#mechanism">🧩 照合のしくみ</a> へ)</p>
+  <h3>お会計はあるが、ギフチケカメラの記録がない(候補)</h3>
+  <p>お会計データに券の金額(スタッフ割の金額も含む)と同じ会計があり、ギフチケカメラの記録と結びつかなかったものです。まだ記録していない券や、同じ金額の別の会計も含まれるので、「候補」として見てください。</p>
+</section>
+
+<section id="page-yutai">
+  <h2>🎁 優待券</h2>
+  <p>店舗が撮影・保存した優待券の写真と番号です。AIでは読み取りません。金額ではなく、<b>店舗×日付ごとの枚数</b>を、お会計(POS)の「株主KeyHolder請求」の件数と比べます。券の写真は <span class="btn">📷 見る</span> で開けます。</p>
+  <h3>読み取り状況</h3>
+  <p>お会計(POS)に優待券の処理がある日のうち、撮影・記録がまだない日が <span class="red">未</span> です。右の「未撮影の日」に日付が並びます。上の「月」で月を切り替えられます(「すべて」のときは最新の月)。マスにカーソルを置くと、その日の詳細が出ます。</p>
+  <table>
+    <tr><th class="m">マーク</th><th>意味</th></tr>
+    <tr><td class="m" style="color:var(--ok)">✓</td><td>POSと枚数が一致</td></tr>
+    <tr><td class="m" style="color:var(--warn)">△</td><td>枚数が違う</td></tr>
+    <tr><td class="m red">未</td><td>POSに優待の処理あり・撮影なし</td></tr>
+    <tr><td class="m">○</td><td>撮影あり(POSは未取込)</td></tr>
+    <tr><td class="m">撮</td><td>撮影はあるがPOSに優待の処理なし</td></tr>
+    <tr><td class="m">・</td><td>なし</td></tr>
+  </table>
+  <h3>POSの優待処理の明細</h3>
+  <ul>
+    <li>差がある日に、どのお客様の分が足りないか探すときに使います。店舗・月の絞り込みに連動します。</li>
+    <li>1人で2枚使ったお会計は、1行に金額がまとまって出るため、金額 ÷ ¥22,000 で枚数を数えています。</li>
+  </ul>
+</section>
+
+<section id="page-reads">
+  <h2>📊 読み取り状況(カメラ)</h2>
+  <div class="note"><b>テスト段階の機能です。</b>カメラの読み取りを分析するためだけのもので、藤川のログインでのみ表示されます。他のIDでは、このタブは出ません。</div>
+  <p>店舗がギフチケカメラで券を撮るたびに、裏で自動的に取っている記録です。写真そのものやお客様の情報は含みません。店舗の画面には何も表示されません。運用に使うものではなく、分析のために見ます。</p>
+  <table>
+    <tr><th style="width:30%">表示</th><th>意味</th></tr>
+    <tr><td>自動で読めた</td><td>カメラが番号を決めた</td></tr>
+    <tr><td>選んでもらった</td><td>候補から店舗が選んだ</td></tr>
+    <tr><td>失敗</td><td>読めなかった(撮り直して読めたものも、1回の失敗として数えます)</td></tr>
+    <tr><td>読み違い</td><td>カメラが決めた番号と、実際に記録された番号が違ったもの</td></tr>
+  </table>
+  <ul>
+    <li>端末別・店舗別の表と、失敗の一覧が出ます。「版」は、その撮影をした画面のバージョンです。古い版の店舗がないかの確認にも使えます(店舗の画面の下にも「版○○」と出ています)。</li>
+    <li><b>プラチナムペントハウス券</b>(銀座並木通り、番号だけの券)の撮影は、集計に入れていません。読み取らず、番号を手で入れる券のためです。</li>
+  </ul>
+</section>
+
+<section id="bell">
+  <h2>🔔 ベル通知(確認が必要なもの)</h2>
+  <p>画面の右上のベルの数字は、確認が必要な券の件数です。押すと、種類ごとの一覧が開きます。<span class="btn">開く</span> で券の写真と記録を見られます。メモを書いて「確認済み」にすると、一覧から消えます。1件ずつ見ない場合だけ、「全部、確認済みにする」を使います。</p>
+  <table>
+    <tr><th style="width:26%">種類</th><th style="width:40%">意味</th><th>対応</th></tr>
+    <tr><td>発券データにない券</td><td>記録された番号が、発券データ(台帳)にありません</td><td>写真と見比べて、台帳を直すか、番号を直す(発券の記録漏れ、番号の読み違いの可能性)</td></tr>
+    <tr><td>手入力された券</td><td>撮り直しても読み取れず、手で入力された券。入力した理由・写真(最初と撮り直しの2枚)が見られます</td><td>写真と番号が合っているか確認する</td></tr>
+    <tr><td>【プラペン確認】</td><td>プラチナムペントハウス券(銀座並木通り)。番号だけの券で、番号は手入力です。「手入力」「読み取り不可」には、数えません</td><td>写真と見比べて、番号が合っているか確認する</td></tr>
+    <tr><td>割引の券なのに、割引が反映されていない</td><td>台帳に、取引先販売の割引(10%・20%)がある券で、記録の割引が違う・未設定</td><td>店舗にPOSの修正を依頼する → 直ったらPOSを取り込み直す → 「開く」で割引を設定する</td></tr>
+    <tr><td>お会計(POS)と合わない券</td><td>POSが取り込まれている日で、同じ店舗・日・金額の会計が見つからない券</td><td>日付・金額・POSの会計を確認する。会計が未取込の日は、ここには出ません</td></tr>
+    <tr><td>データベース容量</td><td>400MBを超えると、警告が出ます(無料プランの上限は500MB)</td><td>容量を確認する(超えると、新しい記録が保存できなくなります)</td></tr>
+  </table>
+  <div class="tip">ベルとは別に、写真がない・発券データにない・利用日がおかしい・想定金額が不明な記録は、メールでも届きます(あったときだけ。同じ券は、二度は通知しません)。</div>
+</section>
+
+<section id="mechanism">
+  <h2>🧩 照合のしくみ(絵)</h2>
+  <h3>全体の流れ</h3>
+  <svg class="fig" viewBox="0 0 680 530" role="img" aria-label="照合の全体の流れ">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g class="c-teal"><rect x="40" y="30" width="180" height="56" rx="8"/><text class="th" x="130.0" y="48" text-anchor="middle" dominant-baseline="central">チケットカメラ</text><text class="ts" x="130.0" y="68" text-anchor="middle" dominant-baseline="central">店舗が撮影</text></g>
+<g class="c-purple"><rect x="250" y="30" width="180" height="56" rx="8"/><text class="th" x="340.0" y="48" text-anchor="middle" dominant-baseline="central">POSデータ</text><text class="ts" x="340.0" y="68" text-anchor="middle" dominant-baseline="central">管理部が取り込み</text></g>
+<g class="c-gray"><rect x="460" y="30" width="180" height="56" rx="8"/><text class="th" x="550.0" y="48" text-anchor="middle" dominant-baseline="central">発券データ</text><text class="ts" x="550.0" y="68" text-anchor="middle" dominant-baseline="central">券番号の台帳</text></g>
+<line x1="130" y1="86" x2="130" y2="114" class="arr" marker-end="url(#arrow)"/>
+<line x1="340" y1="86" x2="340" y2="114" class="arr" marker-end="url(#arrow)"/>
+<line x1="550" y1="86" x2="550" y2="114" class="arr" marker-end="url(#arrow)"/>
+<g class="c-teal"><rect x="40" y="116" width="180" height="56" rx="8"/><text class="th" x="130.0" y="134" text-anchor="middle" dominant-baseline="central">券を記録</text><text class="ts" x="130.0" y="154" text-anchor="middle" dominant-baseline="central">番号・日・金額</text></g>
+<g class="c-purple"><rect x="250" y="116" width="180" height="56" rx="8"/><text class="th" x="340.0" y="134" text-anchor="middle" dominant-baseline="central">チケット払いだけ</text><text class="ts" x="340.0" y="154" text-anchor="middle" dominant-baseline="central">0円は除く</text></g>
+<g class="c-gray"><rect x="460" y="116" width="180" height="56" rx="8"/><text class="th" x="550.0" y="134" text-anchor="middle" dominant-baseline="central">台帳にあるか確認</text><text class="ts" x="550.0" y="154" text-anchor="middle" dominant-baseline="central">無ければ通知へ</text></g>
+<line x1="130" y1="172" x2="130" y2="210" class="arr" marker-end="url(#arrow)"/>
+<line x1="340" y1="172" x2="340" y2="210" class="arr" marker-end="url(#arrow)"/>
+<g class="c-gray"><rect x="40" y="212" width="440" height="64" rx="8"/><text class="th" x="260.0" y="230" text-anchor="middle" dominant-baseline="central">照合:店舗 × 日 × 金額</text><text class="ts" x="260.0" y="250" text-anchor="middle" dominant-baseline="central">記録の合計 と お会計の合計 を比べる</text></g>
+<line x1="107" y1="276" x2="107" y2="314" class="arr" marker-end="url(#arrow)"/>
+<line x1="262" y1="276" x2="262" y2="314" class="arr" marker-end="url(#arrow)"/>
+<line x1="417" y1="276" x2="417" y2="314" class="arr" marker-end="url(#arrow)"/>
+<g class="c-gray"><rect x="40" y="316" width="135" height="56" rx="8"/><text class="th" x="107.5" y="334" text-anchor="middle" dominant-baseline="central">一致</text><text class="ts" x="107.5" y="354" text-anchor="middle" dominant-baseline="central">合計が同じ</text></g>
+<g class="c-coral"><rect x="195" y="316" width="135" height="56" rx="8"/><text class="th" x="262.5" y="334" text-anchor="middle" dominant-baseline="central">差額あり</text><text class="ts" x="262.5" y="354" text-anchor="middle" dominant-baseline="central">合計が違う</text></g>
+<g class="c-coral"><rect x="350" y="316" width="135" height="56" rx="8"/><text class="th" x="417.5" y="334" text-anchor="middle" dominant-baseline="central">未読み取り</text><text class="ts" x="417.5" y="354" text-anchor="middle" dominant-baseline="central">記録がない日</text></g>
+<g class="c-gray"><rect x="505" y="316" width="135" height="56" rx="8"/><text class="th" x="572.5" y="334" text-anchor="middle" dominant-baseline="central">記録のみ</text><text class="ts" x="572.5" y="354" text-anchor="middle" dominant-baseline="central">会計がない日</text></g>
+<path d="M640 144 L664 144 L664 440 L642 440" class="arr" fill="none" marker-end="url(#arrow)"/>
+<g class="c-coral"><rect x="40" y="412" width="600" height="56" rx="8"/><text class="th" x="340.0" y="430" text-anchor="middle" dominant-baseline="central">ベル通知(確認が必要な券)</text><text class="ts" x="340.0" y="450" text-anchor="middle" dominant-baseline="central">手入力・プラペン確認・発券なし・割引・POS不一致</text></g>
+<rect class="c-teal" x="40" y="494" width="12" height="12" rx="2"/><text class="ts" x="58" y="500" dominant-baseline="central">店舗の記録</text><rect class="c-purple" x="150" y="494" width="12" height="12" rx="2"/><text class="ts" x="168" y="500" dominant-baseline="central">POS</text><rect class="c-coral" x="225" y="494" width="12" height="12" rx="2"/><text class="ts" x="243" y="500" dominant-baseline="central">要対応</text>
+
+  </svg>
+  <h3>金額の決め方</h3>
+  <p>店舗が券を記録するとき、券の頭文字で額面が決まり、「想定金額」として保存されます。スタッフ割のときは、額面の80%です。</p>
+  <table>
+    <tr><th style="width:40%">券</th><th>額面(税込)</th></tr>
+    <tr><td>A(60分)</td><td>15,840円</td></tr>
+    <tr><td>B(100分)</td><td>26,400円</td></tr>
+    <tr><td>C(120分)</td><td>31,680円</td></tr>
+    <tr><td>P(ペント2.5時間・ペア)</td><td>90,000円</td></tr>
+    <tr><td>M(マグマルーム60分)</td><td>5,040円</td></tr>
+    <tr><td>N(マグマルーム90分)</td><td>7,560円</td></tr>
+    <tr><td>数字だけ(プラチナムペント4時間・ペア)</td><td>194,000円</td></tr>
+  </table>
+  <h3>お会計に結びつける順番</h3>
+  <p>1日・1店舗の合計で比べる前に、1枚ずつ、結びつくお会計を探します(結びつかなかった券が、ベルの「お会計(POS)と合わない券」になります)。</p>
+  <svg class="fig" viewBox="0 0 680 380" role="img" aria-label="券をお会計に結びつける順番">
+<defs><marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g class="c-gray"><rect x="40" y="30" width="340" height="56" rx="8"/><text class="th" x="210.0" y="48" text-anchor="middle" dominant-baseline="central">1. 同じ店舗・日・金額の会計</text><text class="ts" x="210.0" y="68" text-anchor="middle" dominant-baseline="central">1枚の券に、会計を1件だけ使う</text></g>
+<g class="c-gray"><rect x="40" y="116" width="340" height="56" rx="8"/><text class="th" x="210.0" y="134" text-anchor="middle" dominant-baseline="central">2. 2〜4枚の合計と一致?</text><text class="ts" x="210.0" y="154" text-anchor="middle" dominant-baseline="central">例:C券+A券=47,520円</text></g>
+<g class="c-gray"><rect x="40" y="202" width="340" height="56" rx="8"/><text class="th" x="210.0" y="220" text-anchor="middle" dominant-baseline="central">3. 1枚が2行に分かれている?</text><text class="ts" x="210.0" y="240" text-anchor="middle" dominant-baseline="central">例:90,000円=45,000円×2</text></g>
+<g class="c-coral"><rect x="40" y="288" width="340" height="56" rx="8"/><text class="th" x="210.0" y="306" text-anchor="middle" dominant-baseline="central">4. どれにも合わない</text><text class="ts" x="210.0" y="326" text-anchor="middle" dominant-baseline="central">ベルに「POSと合わない券」</text></g>
+<line x1="210" y1="86" x2="210" y2="114" class="arr" marker-end="url(#arrow2)"/>
+<line x1="210" y1="172" x2="210" y2="200" class="arr" marker-end="url(#arrow2)"/>
+<line x1="210" y1="258" x2="210" y2="286" class="arr" marker-end="url(#arrow2)"/>
+<line x1="380" y1="58" x2="438" y2="58" class="arr" marker-end="url(#arrow2)"/>
+<line x1="380" y1="144" x2="438" y2="144" class="arr" marker-end="url(#arrow2)"/>
+<line x1="380" y1="230" x2="438" y2="230" class="arr" marker-end="url(#arrow2)"/>
+<line x1="380" y1="316" x2="438" y2="316" class="arr" marker-end="url(#arrow2)"/>
+<g class="c-teal"><rect x="440" y="30" width="200" height="56" rx="8"/><text class="th" x="540.0" y="58.0" text-anchor="middle" dominant-baseline="central">一致</text></g>
+<g class="c-teal"><rect x="440" y="116" width="200" height="56" rx="8"/><text class="th" x="540.0" y="144.0" text-anchor="middle" dominant-baseline="central">一致(まとめ会計)</text></g>
+<g class="c-teal"><rect x="440" y="202" width="200" height="56" rx="8"/><text class="th" x="540.0" y="230.0" text-anchor="middle" dominant-baseline="central">一致(分かれた会計)</text></g>
+<g class="c-gray"><rect x="440" y="288" width="200" height="56" rx="8"/><text class="th" x="540.0" y="306" text-anchor="middle" dominant-baseline="central">会計が未取込の日は</text><text class="ts" x="540.0" y="326" text-anchor="middle" dominant-baseline="central">対象外(通知なし)</text></g>
+
+  </svg>
+  <div class="tip"><b>POSデータのうち、使うのは</b>、支払い方法が「ﾁｹｯﾄ」で、金額が0円でない行だけです。現金・カードの会計や、0円の行は使いません。優待券(株主KeyHolder請求)は、別の枚数の照合です。</div>
+</section>
+
+<section id="page-dashboard">
+  <h2>📋 照合結果(利用停止中)</h2>
+  <p>AI(Gemini)で券を読み取っていたころの照合結果です。現在はギフチケカメラでの運用に切り替えたため、使っていません。</p>
+</section>
+
+</main>
+</div>
+<script>
+  // 目次の、いま見ている位置を強調する
+  const links = [...document.querySelectorAll('#toc a')];
+  const secs = links.map(a => document.querySelector(a.getAttribute('href')));
+  function mark() {
+    let i = 0;
+    secs.forEach((s, k) => { if (s.getBoundingClientRect().top < 120) i = k; });
+    links.forEach((a, k) => a.classList.toggle('on', k === i));
+  }
+  addEventListener('scroll', mark, { passive: true }); mark();
+</script>
+</body>
+</html>
