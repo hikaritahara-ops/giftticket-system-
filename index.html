@@ -557,7 +557,7 @@
     <span class="user-email" id="user-email"></span>
     <span id="last-updated" style="font-size:0.72rem;color:var(--text3)"></span>
     <button class="btn-config" id="bell-btn" onclick="openAlerts()" title="確認が必要なもの(手入力・割引・お会計と合わない券)" style="position:relative">🔔<span id="bell-count" style="display:none;position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--danger,#e5484d);color:#fff;font-size:.68rem;line-height:18px;text-align:center;font-weight:700"></span></button>
-    <button class="btn-config" id="pen-btn" onclick="openPen()" title="イレギュラーチケットの登録・削除、店舗へのアラート送信(管理者のみ)">🖋</button>
+    <button class="btn-config" id="pen-btn" onclick="openPen('menu')" title="イレギュラーチケットの登録・削除、店舗へのアラート送信(管理者のみ)">🖋</button>
     <button class="btn-config" onclick="openManual()" title="使い方(取扱説明書)を開きます">？ 使い方</button>
     <button class="btn-config" onclick="toggleConfig()">⚙ 設定</button>
     <button class="btn-logout" onclick="doLogout()">ログアウト</button>
@@ -1721,24 +1721,48 @@ function penAlertState(a) {
   if (a.read_at) return `<span class="badge badge-warn">既読(${escH(new Date(a.read_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))})</span>`;
   return '<span class="badge badge-danger">未読</span>';
 }
-function openPen() {
+let penView = 'menu';
+function openPen(v) {
+  if (v) penView = v;
+  closeStoreModal();
   const inp = 'padding:7px;border-radius:8px;border:1px solid var(--border,#26324a);background:transparent;color:inherit;font-size:.9rem';
   const rev = {}; Object.keys(STORE_POS_MAPPING).forEach(k => { rev[STORE_POS_MAPPING[k]] = k; });
   const usedN = (t) => storeRows.filter(r => normStoreTicket(r.log.ticket_number) === normStoreTicket(t)).length;
   const sentIds = new Set(storeAlertsAdmin.map(a => Number(a.pos_sale_id)));
-  const cand = storePosLeft.slice().sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date))).slice(0, 200);
-  const irRows = irregList.map(x => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#26324a);font-size:.82rem"><span style="font-family:monospace;font-weight:700">${escH(x.ticket_number)}</span><span style="flex:1;min-width:0;color:var(--text3)">${escH(x.reason || '')}</span>${usedN(x.ticket_number) ? `<span class="badge badge-danger">使用あり ${usedN(x.ticket_number)}回</span>` : ''}<button class="btn-small" onclick="deleteIrregular(${x.id})">削除</button></div>`).join('') || '<div class="hint">登録はありません。</div>';
-  const posRows = cand.map(p => `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border,#26324a);font-size:.82rem"><input type="checkbox" class="pen-pos" value="${p.id}" ${sentIds.has(Number(p.id)) ? 'disabled' : ''}><span>${escH(String(p.sale_date).slice(5, 10))}</span><span style="flex:1;min-width:0">${escH(rev[p.store_name] || p.store_name)} / ${escH(p.customer_name || '(名前なし)')} / ¥${Number(p.sales_amount).toLocaleString()}</span>${sentIds.has(Number(p.id)) ? '<span class="badge badge-warn">送信済み</span>' : ''}</label>`).join('') || '<div class="hint">お会計だけで、記録のないものはありません。</div>';
-  const sent = storeAlertsAdmin.slice(0, 60).map(a => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#26324a);font-size:.8rem"><div style="flex:1;min-width:0"><div>${escH(a.store_name)}</div><div style="color:var(--text3)">${escH(a.message)}</div></div>${penAlertState(a)}<button class="btn-small" onclick="deleteStoreAlert(${a.id})">確認済みにして消す</button></div>`).join('') || '<div class="hint">送ったメッセージは、ありません。</div>';
-  openStoreModal(`<h3 style="margin:0 0 4px;font-size:1rem">🖋 イレギュラーチケット・店舗へのアラート</h3><div class="hint" style="margin-bottom:12px">管理者だけが使えます。</div>
-    <div style="margin-bottom:18px"><b>① イレギュラーチケットの登録</b><div class="hint">使われてはいけない券(紛失など)を登録します。店舗で使われて記録されると、🔔に出ます。店舗には、何も表示されません。</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="pen-ticket" type="text" placeholder="券番号(例 A0042288)" autocomplete="off" style="${inp};font-family:monospace;text-transform:uppercase;width:170px"><input id="pen-reason" type="text" placeholder="理由(自由記載)" style="${inp};flex:1;min-width:160px"><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="addIrregular()">登録</button></div>
-      <div id="pen-msg" class="hint"></div>${irRows}</div>
-    <div style="margin-bottom:18px"><b>② 保存されていない券を、店舗に知らせる</b><div class="hint">お会計はあるのに、ギフチケカメラの記録がないものです。チェックして送ると、その店舗のカメラを開いたとき、最初にメッセージが出ます。</div>
-      <div style="max-height:240px;overflow:auto;margin:8px 0">${posRows}</div>
-      <div style="text-align:right"><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="sendStoreAlerts()">チェックした分を、店舗に送る</button></div></div>
-    <div style="margin-bottom:12px"><b>③ 送ったメッセージ</b><div class="hint">店舗が「確認しました」を押すと「既読」になります。お会計と結びつくと「保存されました」になります。確認できたら、「確認済みにして消す」で消してください。</div>${sent}</div>
-    <div style="text-align:right"><button class="btn-small" onclick="closeStoreModal()">閉じる</button></div>`, 680);
+  const cand = storePosLeft.filter(p => String(p.sale_date).slice(0, 10) >= '2026-11-01').sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date))).slice(0, 200);
+  const unreadN = storeAlertsAdmin.filter(a => !a.read_at).length;
+  const back = `<button class="btn-small" onclick="openPen('menu')">← もどる</button>`;
+  const head = (t) => `<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">${back}<h3 style="margin:0;font-size:1rem">${t}</h3></div>`;
+  let body = '';
+  if (penView === 'irreg') {
+    const irRows = irregList.map(x => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#26324a);font-size:.82rem"><span style="font-family:monospace;font-weight:700">${escH(x.ticket_number)}</span><span style="flex:1;min-width:0;color:var(--text3)">${escH(x.reason || '')}</span>${usedN(x.ticket_number) ? `<span class="badge badge-danger">使用あり ${usedN(x.ticket_number)}回</span>` : ''}<button class="btn-small" onclick="deleteIrregular(${x.id})">削除</button></div>`).join('') || '<div class="hint">登録はありません。</div>';
+    body = head('イレギュラーチケットの登録') + `<div class="hint">使われてはいけない券(紛失など)を登録します。店舗で使われて記録されると、🔔に出ます。店舗には、何も表示されません。</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><input id="pen-ticket" type="text" placeholder="券番号(例 A0042288)" autocomplete="off" style="${inp};font-family:monospace;text-transform:uppercase;width:170px"><input id="pen-reason" type="text" placeholder="理由(自由記載)" style="${inp};flex:1;min-width:160px"><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="addIrregular()">登録</button></div>
+      <div id="pen-msg" class="hint"></div>${irRows}`;
+  } else if (penView === 'unsaved') {
+    const posRows = cand.map(p => `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border,#26324a);font-size:.82rem"><input type="checkbox" class="pen-pos" value="${p.id}" ${sentIds.has(Number(p.id)) ? 'disabled' : ''}><span>${escH(String(p.sale_date).slice(5, 10))}</span><span style="flex:1;min-width:0">${escH(rev[p.store_name] || p.store_name)} / ${escH(p.customer_name || '(名前なし)')} / ¥${Number(p.sales_amount).toLocaleString()}</span>${sentIds.has(Number(p.id)) ? '<span class="badge badge-warn">送信済み</span>' : ''}</label>`).join('') || '<div class="hint">お会計だけで、記録のないものは、ありません。</div>';
+    body = head('保存されていない券を、店舗に知らせる') + `<div class="hint">お会計はあるのに、ギフチケカメラの記録がないものです(11月以降のみ)。チェックして送ると、その店舗のカメラを開いたとき、最初にメッセージが出ます。</div>
+      <div style="max-height:320px;overflow:auto;margin:10px 0">${posRows}</div>
+      <div style="text-align:right"><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="sendStoreAlerts()">チェックした分を、店舗に送る</button></div>`;
+  } else if (penView === 'free') {
+    body = head('自由にメッセージを送る') + `<div class="hint">送りたい店舗にチェックして、メッセージを書いて送ります。店舗のカメラを開いたとき、最初に出ます。</div>
+      <div style="margin:10px 0"><label style="font-size:.85rem"><input type="checkbox" onchange="document.querySelectorAll('.pen-store').forEach(c => c.checked = this.checked)"> 全店舗</label></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 10px;margin-bottom:10px;font-size:.82rem">${Object.keys(STORE_POS_MAPPING).map(n => `<label><input type="checkbox" class="pen-store" value="${escH(n)}"> ${escH(n)}</label>`).join('')}</div>
+      <textarea id="pen-free" rows="4" placeholder="メッセージ" style="${inp};width:100%;box-sizing:border-box"></textarea>
+      <div style="text-align:right;margin-top:8px"><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="sendFreeAlert()">選んだ店舗に、送る</button></div>`;
+  } else if (penView === 'sent') {
+    const sent = storeAlertsAdmin.slice(0, 80).map(a => `<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border,#26324a);font-size:.8rem"><div style="flex:1;min-width:0"><div>${escH(a.store_name)}</div><div style="color:var(--text3)">${escH(a.message)}</div></div>${penAlertState(a)}<button class="btn-small" onclick="deleteStoreAlert(${a.id})">確認済みにして消す</button></div>`).join('') || '<div class="hint">送ったメッセージは、ありません。</div>';
+    body = head('送ったメッセージ') + `<div class="hint" style="margin-bottom:6px">店舗が「確認しました」を押すと「既読」になります。お会計と結びつくと「保存されました」になります。確認できたら、「確認済みにして消す」で消してください。</div>${sent}`;
+  } else {
+    const btn = (v, icon, title, sub, n, danger) => `<button onclick="openPen('${v}')" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;margin-bottom:10px;border-radius:10px;border:1px solid var(--border,#26324a);background:transparent;color:inherit;cursor:pointer"><span style="font-size:1.4rem">${icon}</span><span style="flex:1;min-width:0"><b style="font-size:.95rem">${title}</b><div style="font-size:.75rem;color:var(--text3)">${sub}</div></span>${n ? `<span class="badge ${danger ? 'badge-danger' : 'badge-warn'}">${n}</span>` : ''}</button>`;
+    body = `<h3 style="margin:0 0 4px;font-size:1rem">🖋 イレギュラーチケット・店舗へのアラート</h3><div class="hint" style="margin-bottom:12px">管理者だけが使えます。</div>` +
+      btn('irreg', '🎫', 'イレギュラーチケットの登録・削除', '使われてはいけない券(紛失など)を登録します', irregList.length ? irregList.length + '件' : '') +
+      btn('unsaved', '📷', '保存されていない券を、店舗に知らせる', 'お会計はあるのに、記録がない券(11月以降)', cand.filter(p => !sentIds.has(Number(p.id))).length ? cand.filter(p => !sentIds.has(Number(p.id))).length + '件' : '') +
+      btn('free', '✉', '自由にメッセージを送る', '店舗を選んで、メッセージを送ります', '') +
+      btn('sent', '📨', '送ったメッセージ', '未読・既読・保存されました の確認と、消す操作', unreadN ? '未読 ' + unreadN : '', true) +
+      `<div style="text-align:right"><button class="btn-small" onclick="penView='menu';closeStoreModal()">閉じる</button></div>`;
+  }
+  openStoreModal(body, 680);
 }
 async function addIrregular() {
   const t = normStoreTicket(document.getElementById('pen-ticket').value), reason = document.getElementById('pen-reason').value.trim(), msg = document.getElementById('pen-msg');
@@ -1768,6 +1792,15 @@ async function sendStoreAlerts() {
   if (!confirm(`${rows.length}件を、各店舗に送ります。よろしいですか?`)) return;
   try { const res = await fetch(`${SUPABASE_URL}/rest/v1/store_alerts`, { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(rows) }); if (!res.ok) throw new Error('HTTP ' + res.status); } catch (e) { showToast('送れませんでした: ' + (e.message || e), 'error'); return; }
   await loadPenData(); closeStoreModal(); openPen(); showToast(`${rows.length}件を送りました`, 'success');
+}
+async function sendFreeAlert() {
+  const stores = [...document.querySelectorAll('.pen-store:checked')].map(c => c.value), text = document.getElementById('pen-free').value.trim();
+  if (!stores.length) { showToast('送る店舗を、チェックしてください', 'error'); return; }
+  if (!text) { showToast('メッセージを書いてください', 'error'); return; }
+  if (!confirm(`${stores.length}店舗に、メッセージを送ります。\n\n${text}\n\nよろしいですか?`)) return;
+  const rows = stores.map(n => ({ store_name: n, message: text, created_by: currentSession.user.email }));
+  try { const res = await fetch(`${SUPABASE_URL}/rest/v1/store_alerts`, { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(rows) }); if (!res.ok) throw new Error('HTTP ' + res.status); } catch (e) { showToast('送れませんでした: ' + (e.message || e), 'error'); return; }
+  await loadPenData(); closeStoreModal(); openPen(); showToast(`${stores.length}店舗に送りました`, 'success');
 }
 async function deleteStoreAlert(id) {
   if (!confirm('確認済みにして、このメッセージを消します。よろしいですか?')) return;
