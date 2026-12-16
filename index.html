@@ -1763,7 +1763,7 @@ function openPen(v) {
       <div style="text-align:right;margin-top:8px"><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="sendFreeAlert()">選んだ店舗に、送る</button></div>`;
   } else if (penView === 'sent') {
     const fmtT = (t) => t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    const sent = storeAlertsAdmin.slice(0, 80).map(a => `<div style="padding:12px;margin-bottom:10px;border:1px solid var(--border-strong,#3a4766);border-radius:10px;background:var(--surface-2,rgba(255,255,255,.03))"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><b style="flex:1;min-width:0;font-size:1rem;color:#fff">${escH(a.store_name)}</b>${penAlertState(a)}</div><div style="font-size:.95rem;line-height:1.6;color:var(--text,#e8edf7);margin-bottom:8px;white-space:pre-wrap">${escH(a.message)}</div><div style="display:flex;gap:10px;align-items:center"><span style="flex:1;font-size:.75rem;color:var(--text3)">送信 ${escH(fmtT(a.created_at))}${a.read_at ? ' / 既読 ' + escH(fmtT(a.read_at)) : ''}</span><button class="btn-small" onclick="deleteStoreAlert(${a.id})">確認済みにして消す</button></div></div>`).join('') || '<div class="hint">送ったメッセージは、ありません。</div>';
+    const sent = storeAlertsAdmin.slice(0, 80).map(a => `<div style="padding:12px;margin-bottom:10px;border:1px solid var(--border-strong,#3a4766);border-radius:10px;background:var(--surface-2,rgba(255,255,255,.03))"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><b style="flex:1;min-width:0;font-size:1rem;color:#fff">${escH(a.store_name)}</b>${penAlertState(a)}</div><div style="font-size:.95rem;line-height:1.6;color:var(--text,#e8edf7);margin-bottom:8px;white-space:pre-wrap">${escH(a.message)}</div><div style="display:flex;gap:10px;align-items:center"><span style="flex:1;font-size:.75rem;color:var(--text3)">送信 ${escH(fmtT(a.created_at))}${a.read_at ? ' / 既読 ' + escH(fmtT(a.read_at)) : ''}</span><button class="btn-small" ${a.read_at ? '' : 'style="border-color:var(--danger);color:var(--danger)"'} onclick="deleteStoreAlert(${a.id})">${a.read_at ? '確認済みにして消す' : '取り消す'}</button></div></div>`).join('') || '<div class="hint">送ったメッセージは、ありません。</div>';
     body = head('送ったメッセージ') + `${sent}`;
   } else {
     const btn = (v, icon, title, sub, n, danger) => `<button onclick="openPen('${v}')" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;margin-bottom:10px;border-radius:10px;border:1px solid var(--border,#26324a);background:transparent;color:inherit;cursor:pointer"><span style="font-size:1.4rem">${icon}</span><span style="flex:1;min-width:0"><b style="font-size:.95rem">${title}</b><div style="font-size:.75rem;color:var(--text3)">${sub}</div></span>${n ? `<span class="badge ${danger ? 'badge-danger' : 'badge-warn'}">${n}</span>` : ''}</button>`;
@@ -1813,7 +1813,8 @@ async function sendFreeAlert() {
   await loadPenData(); closeStoreModal(); openPen(); centerNotice(`${stores.length}店舗に、メッセージを送りました`);
 }
 async function deleteStoreAlert(id) {
-  if (!confirm('確認済みにして、このメッセージを消します。よろしいですか?')) return;
+  const al = storeAlertsAdmin.find(v => Number(v.id) === Number(id));
+  if (!confirm(al && !al.read_at ? 'このメッセージを取り消します。店舗には、届きません。よろしいですか?' : '確認済みにして、このメッセージを消します。よろしいですか?')) return;
   try { const res = await fetch(`${SUPABASE_URL}/rest/v1/store_alerts?id=eq.${Number(id)}`, { method: 'DELETE', headers: sbHeaders() }); if (!res.ok) throw new Error('HTTP ' + res.status); } catch (e) { centerNotice('削除できませんでした', true); return; }
   await loadPenData(); closeStoreModal(); openPen();
 }
