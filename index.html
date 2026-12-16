@@ -1721,6 +1721,19 @@ function penAlertState(a) {
   if (a.read_at) return `<span class="badge badge-warn">既読(${escH(new Date(a.read_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))})</span>`;
   return '<span class="badge badge-danger">未読</span>';
 }
+// 画面の真ん中に、完了を大きく出す(ボタンを押すか、3秒で消える)
+function centerNotice(msg) {
+  const old = document.getElementById('center-notice'); if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'center-notice';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = `<div style="background:var(--surface,#131c2e);color:var(--text,#e8edf7);border:2px solid var(--ok,#22a06b);border-radius:16px;padding:28px 32px;max-width:420px;width:100%;text-align:center"><div style="font-size:2.6rem;color:var(--ok,#22a06b);line-height:1">✓</div><div style="font-size:1.25rem;font-weight:700;margin:12px 0 18px">${escH(msg)}</div><button class="btn-small" style="padding:10px 28px;font-size:1rem">OK</button></div>`;
+  const close = () => { if (ov.parentNode) ov.remove(); };
+  ov.querySelector('button').addEventListener('click', close);
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  document.body.appendChild(ov);
+  setTimeout(close, 3000);
+}
 let penView = 'menu';
 function openPen(v) {
   if (v) penView = v;
@@ -1751,7 +1764,8 @@ function openPen(v) {
       <textarea id="pen-free" rows="4" placeholder="メッセージ" style="${inp};width:100%;box-sizing:border-box"></textarea>
       <div style="text-align:right;margin-top:8px"><button class="btn-small" style="border-color:var(--accent);color:var(--accent)" onclick="sendFreeAlert()">選んだ店舗に、送る</button></div>`;
   } else if (penView === 'sent') {
-    const sent = storeAlertsAdmin.slice(0, 80).map(a => `<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border,#26324a);font-size:.8rem"><div style="flex:1;min-width:0"><div>${escH(a.store_name)}</div><div style="color:var(--text3)">${escH(a.message)}</div></div>${penAlertState(a)}<button class="btn-small" onclick="deleteStoreAlert(${a.id})">確認済みにして消す</button></div>`).join('') || '<div class="hint">送ったメッセージは、ありません。</div>';
+    const fmtT = (t) => t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const sent = storeAlertsAdmin.slice(0, 80).map(a => `<div style="padding:12px;margin-bottom:10px;border:1px solid var(--border-strong,#3a4766);border-radius:10px;background:var(--surface-2,rgba(255,255,255,.03))"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><b style="flex:1;min-width:0;font-size:1rem;color:#fff">${escH(a.store_name)}</b>${penAlertState(a)}</div><div style="font-size:.95rem;line-height:1.6;color:var(--text,#e8edf7);margin-bottom:8px;white-space:pre-wrap">${escH(a.message)}</div><div style="display:flex;gap:10px;align-items:center"><span style="flex:1;font-size:.75rem;color:var(--text3)">送信 ${escH(fmtT(a.created_at))}${a.read_at ? ' / 既読 ' + escH(fmtT(a.read_at)) : ''}</span><button class="btn-small" onclick="deleteStoreAlert(${a.id})">確認済みにして消す</button></div></div>`).join('') || '<div class="hint">送ったメッセージは、ありません。</div>';
     body = head('送ったメッセージ') + `<div class="hint" style="margin-bottom:6px">店舗が「確認しました」を押すと「既読」になります。お会計と結びつくと「保存されました」になります。確認できたら、「確認済みにして消す」で消してください。</div>${sent}`;
   } else {
     const btn = (v, icon, title, sub, n, danger) => `<button onclick="openPen('${v}')" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;margin-bottom:10px;border-radius:10px;border:1px solid var(--border,#26324a);background:transparent;color:inherit;cursor:pointer"><span style="font-size:1.4rem">${icon}</span><span style="flex:1;min-width:0"><b style="font-size:.95rem">${title}</b><div style="font-size:.75rem;color:var(--text3)">${sub}</div></span>${n ? `<span class="badge ${danger ? 'badge-danger' : 'badge-warn'}">${n}</span>` : ''}</button>`;
@@ -1772,7 +1786,7 @@ async function addIrregular() {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/irregular_tickets`, { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ ticket_number: t, reason, created_by: currentSession.user.email }) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
   } catch (e) { msg.textContent = '登録できませんでした: ' + (e.message || e); return; }
-  await loadPenData(); closeStoreModal(); openPen(); showToast('登録しました', 'success');
+  await loadPenData(); closeStoreModal(); openPen(); centerNotice('イレギュラーチケットを、登録しました');
 }
 async function deleteIrregular(id) {
   const x = irregList.find(v => Number(v.id) === Number(id)); if (!x) return;
@@ -1789,18 +1803,16 @@ async function sendStoreAlerts() {
     const who = p.customer_name ? `${md}の${p.customer_name}様` : `${md}(¥${Number(p.sales_amount).toLocaleString()})`;
     return { store_name: rev[p.store_name] || p.store_name, message: `${who}のチケットが確認できませんでした。保存してください。`, sale_date: d, customer_name: p.customer_name || null, pos_sale_id: p.id, created_by: currentSession.user.email };
   });
-  if (!confirm(`${rows.length}件を、各店舗に送ります。よろしいですか?`)) return;
   try { const res = await fetch(`${SUPABASE_URL}/rest/v1/store_alerts`, { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(rows) }); if (!res.ok) throw new Error('HTTP ' + res.status); } catch (e) { showToast('送れませんでした: ' + (e.message || e), 'error'); return; }
-  await loadPenData(); closeStoreModal(); openPen(); showToast(`${rows.length}件を送りました`, 'success');
+  await loadPenData(); closeStoreModal(); openPen(); centerNotice(`${rows.length}件を、店舗に送りました`);
 }
 async function sendFreeAlert() {
   const stores = [...document.querySelectorAll('.pen-store:checked')].map(c => c.value), text = document.getElementById('pen-free').value.trim();
   if (!stores.length) { showToast('送る店舗を、チェックしてください', 'error'); return; }
   if (!text) { showToast('メッセージを書いてください', 'error'); return; }
-  if (!confirm(`${stores.length}店舗に、メッセージを送ります。\n\n${text}\n\nよろしいですか?`)) return;
   const rows = stores.map(n => ({ store_name: n, message: text, created_by: currentSession.user.email }));
   try { const res = await fetch(`${SUPABASE_URL}/rest/v1/store_alerts`, { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(rows) }); if (!res.ok) throw new Error('HTTP ' + res.status); } catch (e) { showToast('送れませんでした: ' + (e.message || e), 'error'); return; }
-  await loadPenData(); closeStoreModal(); openPen(); showToast(`${stores.length}店舗に送りました`, 'success');
+  await loadPenData(); closeStoreModal(); openPen(); centerNotice(`${stores.length}店舗に、メッセージを送りました`);
 }
 async function deleteStoreAlert(id) {
   if (!confirm('確認済みにして、このメッセージを消します。よろしいですか?')) return;
