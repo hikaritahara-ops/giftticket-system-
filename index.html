@@ -874,6 +874,28 @@
       <h3 style="margin:1.4rem 0 .4rem;font-size:.95rem">失敗した撮影(新しい順、最大60件)</h3>
       <div id="reads-fails"></div>
     </div>
+    <div class="card" style="margin-top:1rem">
+      <h2><div class="left">写真の容量と整理(藤川のみ)</div></h2>
+      <p class="hint">券の写真は、Supabaseのストレージ(無料枠1GB)に入っています。記録(番号・利用日・店舗・金額)は、写真を消しても残ります。消した月の券は、「📷 見る」で写真が出なくなります。</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:.6rem 0">
+        <button class="btn" onclick="loadPhotoUsage()">容量を調べる</button>
+        <span id="photo-status" class="hint"></span>
+      </div>
+      <div id="photo-usage"></div>
+      <div id="photo-del" style="display:none;margin-top:1rem;padding:12px;border:1px solid var(--border);border-radius:8px">
+        <b>月ごとに写真を削除する</b>
+        <div class="hint" style="margin:.3rem 0">先に、「ギフチケカメラ」タブで、その月の写真をZIPで保存してください。消した写真は、元に戻せません。今の月と、優待券の写真は、ここでは消せません。</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:.5rem 0">
+          <select id="photo-del-folder"></select>
+          <label style="font-size:.85rem"><input type="checkbox" id="photo-del-zip"> ZIPで保存して、開けることを確認した</label>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <input id="photo-del-type" type="text" placeholder="確認のため、上の月(例 2026-10)を入力" style="min-width:260px">
+          <button class="btn" id="photo-del-btn" onclick="deletePhotoFolder()" style="border-color:var(--danger);color:var(--danger)">この月の写真を削除</button>
+        </div>
+        <div id="photo-del-msg" class="hint" style="margin-top:.5rem"></div>
+      </div>
+    </div>
   </div>
 
   <div class="page" id="page-yutai">
@@ -1931,6 +1953,62 @@ async function loadReadsView() {
     document.getElementById('reads-fails').innerHTML = fl.length ? `<div class="table-scroll"><table style="font-size:.78rem"><thead><tr><th>撮影日時</th><th>店舗</th><th>端末</th><th>回目</th><th>写真(幅×高さ・KB)</th><th>明るさ</th><th>白飛び%</th><th>鮮明さ</th><th>券の幅</th><th>回数</th><th>秒</th></tr></thead><tbody>${fl.map(r => { const im = r.image || {}, q = im.q || {}; return `<tr><td>${escH(new Date(r.created_at).toLocaleString('ja-JP'))}</td><td>${escH(r.store_name)}</td><td>${escH(devKey(r.device))}</td><td>${r.attempt || ''}</td><td>${im.w || '?'}×${im.h || '?'} / ${im.kb || '?'}KB</td><td>${q.mean ?? ''}</td><td>${q.sat ?? ''}</td><td>${q.lap ?? ''}</td><td>${q.rectW ?? '見つからず'}</td><td>${r.passes ?? ''}</td><td>${r.secs ?? ''}</td></tr>`; }).join('')}</tbody></table></div><div class="hint">明るさ(100未満は暗い)/ 白飛び(5%超は、光が反射)/ 鮮明さ(40未満は、ぼけ)/ 券の幅(0.6未満は、券が小さい)</div>` : '<div class="hint">失敗した撮影は、ありません。</div>';
     st.textContent = `${reads.length}件を読み込みました` + (platN ? `(プラペン券の撮影${platN}件は、集計に入れていません)` : '') + (retriedN ? `(読めずに撮り直した${retriedN}件は、失敗に数えていません。最後の撮影だけを数えています)` : '');
   } catch (e) { st.textContent = '読み込みに失敗しました: ' + (e.message || e); }
+}
+// ---- 写真の容量と整理(藤川のみ) ----
+async function photoList(prefix) {
+  let all = [], off = 0;
+  while (true) {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/ticket-photos`, { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ prefix, limit: 1000, offset: off, sortBy: { column: 'name', order: 'asc' } }) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const part = await res.json();
+    all = all.concat(part);
+    if (part.length < 1000) break;
+    off += 1000;
+  }
+  return all;
+}
+async function loadPhotoUsage() {
+  const st = document.getElementById('photo-status'); st.textContent = '調べています...';
+  try {
+    const top = await photoList('');
+    const folders = top.filter(x => x.id === null).map(x => x.name).sort();
+    const rows = [];
+    for (const f of folders) {
+      const files = (await photoList(f)).filter(x => x.id !== null);
+      rows.push({ name: f, n: files.length, mb: files.reduce((a, x) => a + (Number(x.metadata && x.metadata.size) || 0), 0) / 1048576 });
+    }
+    const total = rows.reduce((a, x) => a + x.mb, 0), LIMIT = 1024;
+    document.getElementById('photo-usage').innerHTML = `<div class="table-scroll"><table><thead><tr><th>フォルダ</th><th>枚数</th><th>容量(MB)</th></tr></thead><tbody>${rows.map(x => `<tr><td>${escH(x.name)}</td><td>${x.n}</td><td>${Math.round(x.mb)}</td></tr>`).join('')}</tbody><tfoot><tr><td><b>合計</b></td><td><b>${rows.reduce((a, x) => a + x.n, 0)}</b></td><td><b>${Math.round(total)}</b>(無料枠 ${LIMIT}MB の ${Math.round(total * 100 / LIMIT)}%)</td></tr></tfoot></table></div>`;
+    const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
+    const del = rows.filter(x => /^\d{4}-\d{2}$/.test(x.name) && x.name < now && x.n > 0);
+    const sel = document.getElementById('photo-del-folder');
+    sel.innerHTML = del.map(x => `<option value="${escH(x.name)}">${escH(x.name)}(${x.n}枚・${Math.round(x.mb)}MB)</option>`).join('');
+    document.getElementById('photo-del').style.display = del.length ? '' : 'none';
+    st.textContent = `調べました(${rows.length}フォルダ)`;
+  } catch (e) { st.textContent = '調べられませんでした: ' + (e.message || e); }
+}
+async function deletePhotoFolder() {
+  const msg = document.getElementById('photo-del-msg'), btn = document.getElementById('photo-del-btn');
+  const folder = document.getElementById('photo-del-folder').value;
+  if (!folder || !/^\d{4}-\d{2}$/.test(folder)) { msg.textContent = '月を選んでください。'; return; }
+  if (!document.getElementById('photo-del-zip').checked) { msg.textContent = '先に、ZIPで保存して、チェックを入れてください。'; return; }
+  if (document.getElementById('photo-del-type').value.trim() !== folder) { msg.textContent = `確認のため、「${folder}」と入力してください。`; return; }
+  btn.disabled = true;
+  try {
+    const files = (await photoList(folder)).filter(x => x.id !== null).map(x => folder + '/' + x.name);
+    let done = 0;
+    for (let i = 0; i < files.length; i += 100) {
+      const chunk = files.slice(i, i + 100);
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/ticket-photos`, { method: 'DELETE', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ prefixes: chunk }) });
+      if (!res.ok) throw new Error('HTTP ' + res.status + '(' + done + '枚まで削除済み)');
+      const out = await res.json(); done += Array.isArray(out) ? out.length : chunk.length;
+      msg.textContent = `削除中... ${done} / ${files.length}枚`;
+    }
+    msg.textContent = `${folder} の写真を ${done} 枚、削除しました。`;
+    document.getElementById('photo-del-zip').checked = false; document.getElementById('photo-del-type').value = '';
+    loadPhotoUsage();
+  } catch (e) { msg.textContent = '削除できませんでした: ' + (e.message || e); }
+  btn.disabled = false;
 }
 let yutaiLoaded = false, yutaiRows = [], yutaiPos = [];
 async function fetchPaged(pathAndQuery) {
