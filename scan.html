@@ -286,7 +286,7 @@
 </div>
 
 <script>
-const APP_VER = '1210f';
+const APP_VER = '1210g';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -429,6 +429,7 @@ async function setupApp() {
     setTicket(v, '手入力', true);
   });
   loadRecent();
+  loadStoreAlerts();
 }
 function setTicket(v, method, fromInput) {
   if (!fromInput) $('ticket').value = v;
@@ -667,6 +668,7 @@ async function saveRow(row) {
   if (k >= 0) failed.splice(k, 1);
   renderFailed();
   loadRecent();
+  loadStoreAlerts();
   if (rec.input_method !== undefined) tele({ event: 'final', shot_id: gShot, final_number: rec.ticket_number, final_method: rec.input_method, store_name: rec.store_name });
   return true;
 }
@@ -1869,6 +1871,40 @@ async function checkNewVersion() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewVersion(); });
 setTimeout(checkNewVersion, 5000);
 setInterval(() => { if (!document.hidden) checkNewVersion(); }, 10 * 60 * 1000);
+// ---- 管理部からのお知らせ(保存されていない券) ----
+// 未読のお知らせがあれば、カメラを開いた最初に、画面いっぱいに出す。「確認しました」を押すと既読になる。
+// 既読のあとは、店舗側は、何も出さない(進み具合は、管理者が照合WEBで確認する)。
+let alertsBusy = false;
+async function loadStoreAlerts() {
+  if (!myStore || alertsBusy) return;
+  alertsBusy = true;
+  try {
+    // 未読のお知らせだけを出す。「確認しました」を押したら、店舗側は、それで終わり
+    const { data, error } = await sb.from('store_alerts').select('*').eq('store_name', myStore).is('read_at', null).order('created_at', { ascending: true });
+    if (error || !data) return;
+    renderStoreAlerts(data);
+  } catch (e) { /* 表が無い・通信できないときは、何も出さない */ }
+  finally { alertsBusy = false; }
+}
+function renderStoreAlerts(unread) {
+  const old = document.getElementById('alert-full');
+  if (!unread.length) { if (old) old.remove(); return; }
+  if (old) return;
+  const ov = el('div', { id: 'alert-full', style: 'position:fixed;inset:0;z-index:10000;background:#0b1220;color:#fff;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px' });
+  ov.append(el('div', { textContent: '⚠ 管理部からのお知らせ', style: 'font-size:clamp(1.6rem,6vw,2.6rem);font-weight:800;color:#ffb454' }));
+  unread.forEach(a => ov.append(el('div', { textContent: a.message, style: 'font-size:clamp(1.3rem,5vw,2.2rem);font-weight:700;line-height:1.5;padding:16px;border:2px solid #ffb454;border-radius:12px' })));
+  const b = el('button', { textContent: '確認しました', style: 'font-size:1.6rem;font-weight:800;padding:26px;border-radius:14px;border:0;background:#22a06b;color:#fff;margin-top:auto' });
+  b.addEventListener('click', async () => {
+    b.disabled = true; b.textContent = '送信中...';
+    const { error } = await sb.rpc('mark_alerts_read', { ids: unread.map(a => a.id) });
+    if (error) { b.disabled = false; b.textContent = '確認しました(もう一度押してください)'; return; }
+    ov.remove(); alertsBusy = false; loadStoreAlerts();
+  });
+  ov.append(b);
+  document.body.append(ov);
+}
+setInterval(() => { if (!document.hidden) loadStoreAlerts(); }, 10 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStoreAlerts(); });
 
 init();
 </script>
