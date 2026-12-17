@@ -921,6 +921,7 @@
       <h3 style="margin:1rem 0 .4rem;font-size:1rem">店舗×日付ごとの突合(撮影枚数 と POSの優待処理の枚数)</h3>
       <div id="yutai-agg"></div>
       <h3 style="margin:1.6rem 0 .4rem;font-size:1rem">撮影した優待券の一覧</h3>
+      <input type="text" class="search-input" id="yutai-search" placeholder="券番号・店舗・記録者・メモで検索(例: 13730)。入力中は店舗・月の絞り込みに関係なく全件から探します" oninput="renderYutai()" style="margin-bottom:.6rem">
       <div id="yutai-list"></div>
       <details style="margin-top:1.4rem">
         <summary style="cursor:pointer;color:var(--text2);font-size:.9rem">POSの優待処理の明細(お客様名つき)</summary>
@@ -2255,6 +2256,10 @@ function renderYutaiCoverage() {
 // 優待券の入力方法。「写真」は、記録し分ける前の古い記録(読み取りか手入力か不明)
 function yMethodText(m) { return m === '撮影読取' ? '撮影読取' : m === '手入力' ? '手入力' : '不明(旧)'; }
 function yMethodBadge(m) { return m === '手入力' ? '<span class="badge badge-warn">手入力</span>' : escH(yMethodText(m)); }
+// 検索用の正規化:全角→半角、大文字化、ハイフン・空白を除去
+function yNorm(v) {
+  return String(v == null ? '' : v).normalize('NFKC').toUpperCase().replace(/[\s\-‐－ー―−_]/g, '');
+}
 function renderYutai() {
   renderYutaiCoverage();
   const { list, rev, lastPos } = yutaiCompute();
@@ -2276,13 +2281,20 @@ function renderYutai() {
     list.slice(0, 500).map(e => `<tr><td>${escH(e.d)}</td><td>${escH(rev[e.st] || e.st)}</td><td>${e.photo}枚</td><td>${e.state === 'nodata' ? '-' : e.pos + '枚'}</td><td style="${e.state !== 'ok' && e.state !== 'nodata' ? 'color:var(--danger);font-weight:700' : ''}">${e.state === 'nodata' ? '-' : (e.pos - e.photo > 0 ? '+' : '') + (e.pos - e.photo)}</td><td>${lab[e.state]}</td></tr>`).join('') +
     '</tbody></table></div>' + (list.length > 500 ? '<div class="hint">先頭の500行だけ表示しています。</div>' : '');
   // 撮影した優待券の一覧
-  const rows = sortRowsBy(yutaiRows.filter(r => (!fs || (STORE_POS_MAPPING[r.store_name] || r.store_name) === fs) && (!fm || String(r.used_date).slice(0, 7) === fm)), 'yutai');
+  // 検索(券番号はハイフン・空白・全角半角・大文字小文字を無視して部分一致)
+  const qRaw = (document.getElementById('yutai-search') || {}).value || '';
+  const q = yNorm(qRaw);
+  const dupCount = {};
+  yutaiRows.forEach(r => { const k = yNorm(r.ticket_number); if (k) dupCount[k] = (dupCount[k] || 0) + 1; });
+  const hit = (r) => [r.ticket_number, r.store_name, r.created_by, whoName(r.created_by, r.store_name), r.memo, r.note].some(v => yNorm(v).includes(q));
+  const rows = sortRowsBy(yutaiRows.filter(r => q ? hit(r) : ((!fs || (STORE_POS_MAPPING[r.store_name] || r.store_name) === fs) && (!fm || String(r.used_date).slice(0, 7) === fm))), 'yutai');
   const body = document.getElementById('yutai-list');
-  if (!rows.length) body.innerHTML = '<div class="hint">撮影した優待券は、まだありません。</div>';
+  if (!rows.length) body.innerHTML = q ? `<div class="hint">「${escH(qRaw)}」に当てはまる優待券はありません(全期間・全店舗を検索しました)。</div>` : '<div class="hint">撮影した優待券は、まだありません。</div>';
   else {
     const ts = (t) => { try { return new Date(t).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
-    body.innerHTML = `<div class="hint">${rows.length}件</div><div class="table-scroll"><table><thead><tr>${[['created_at','記録日時'],['store_name','店舗'],['ticket_number','券番号'],['used_date','撮影日(利用日)'],['created_by','記録者'],['input_method','入力方法']].map(([k, t]) => sortTh('yutai', k, t)).join('')}<th>券の写真</th>${isStoreAdmin() ? '<th>管理(修正・削除)</th>' : ''}</tr></thead><tbody>` +
-      rows.slice(0, 500).map(r => `<tr><td>${escH(ts(r.created_at))}</td><td>${escH(r.store_name)}</td><td style="font-family:monospace">${escH(r.ticket_number)}</td><td>${escH(String(r.used_date).slice(0, 10))}</td><td>${whoHtml(r.created_by, r.store_name)}</td><td>${yMethodBadge(r.input_method)}</td><td>${r.photo_path ? `<button class="btn-small" data-photo="${escH(r.photo_path)}" data-name="${escH(photoFileName(r))}" onclick="viewTicketPhoto(this.dataset.photo, this.dataset.name)">📷 見る</button> <button class="btn-small" data-photo="${escH(r.photo_path)}" data-name="${escH(photoFileName(r))}" onclick="downloadTicketPhoto(this.dataset.photo, this.dataset.name)" title="この写真を保存">⬇ 保存</button>${r.photo_path_prev ? ' ' + photoBtn(r.photo_path_prev, '📷 最初の写真', photoFileName(r)) : ''}` : '-'}</td>${isStoreAdmin() ? `<td style="white-space:nowrap"><button class="btn-small" onclick="openYutaiEdit(${Number(r.id)})">✏️ 修正</button>${memoMark(r)} <button class="btn-small" onclick="openYutaiDelete(${Number(r.id)})">🗑 削除</button></td>` : ''}</tr>`).join('') +
+    const dupN = rows.filter(r => dupCount[yNorm(r.ticket_number)] > 1).length;
+    body.innerHTML = `<div class="hint">${rows.length}件${q ? '(全期間・全店舗から検索)' : ''}${dupN ? ` / <b style="color:var(--danger)">同じ券番号が2回以上登録されているもの ${dupN}件</b>` : ''}</div><div class="table-scroll"><table><thead><tr>${[['created_at','記録日時'],['store_name','店舗'],['ticket_number','券番号'],['used_date','撮影日(利用日)'],['created_by','記録者'],['input_method','入力方法']].map(([k, t]) => sortTh('yutai', k, t)).join('')}<th>券の写真</th>${isStoreAdmin() ? '<th>管理(修正・削除)</th>' : ''}</tr></thead><tbody>` +
+      rows.slice(0, 500).map(r => `<tr><td>${escH(ts(r.created_at))}</td><td>${escH(r.store_name)}</td><td style="font-family:monospace">${escH(r.ticket_number)}${dupCount[yNorm(r.ticket_number)] > 1 ? ` <span class="badge badge-danger" title="同じ券番号が${dupCount[yNorm(r.ticket_number)]}回登録されています">重複${dupCount[yNorm(r.ticket_number)]}回</span>` : ''}</td><td>${escH(String(r.used_date).slice(0, 10))}</td><td>${whoHtml(r.created_by, r.store_name)}</td><td>${yMethodBadge(r.input_method)}</td><td>${r.photo_path ? `<button class="btn-small" data-photo="${escH(r.photo_path)}" data-name="${escH(photoFileName(r))}" onclick="viewTicketPhoto(this.dataset.photo, this.dataset.name)">📷 見る</button> <button class="btn-small" data-photo="${escH(r.photo_path)}" data-name="${escH(photoFileName(r))}" onclick="downloadTicketPhoto(this.dataset.photo, this.dataset.name)" title="この写真を保存">⬇ 保存</button>${r.photo_path_prev ? ' ' + photoBtn(r.photo_path_prev, '📷 最初の写真', photoFileName(r)) : ''}` : '-'}</td>${isStoreAdmin() ? `<td style="white-space:nowrap"><button class="btn-small" onclick="openYutaiEdit(${Number(r.id)})">✏️ 修正</button>${memoMark(r)} <button class="btn-small" onclick="openYutaiDelete(${Number(r.id)})">🗑 削除</button></td>` : ''}</tr>`).join('') +
       '</tbody></table></div>' + (rows.length > 500 ? '<div class="hint">先頭の500件だけ表示しています。</div>' : '');
   }
   // POSの優待処理の明細
