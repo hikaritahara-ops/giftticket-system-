@@ -286,7 +286,7 @@
 </div>
 
 <script>
-const APP_VER = '1210g';
+const APP_VER = '1224a';
 /* ============ 接続設定(公開してよい鍵です。権限はログインで制御) ============ */
 const SUPABASE_URL = 'https://nyziybuxchsicnfkujij.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_faUfMhKJTFPTaeFHeE8Z6A_qo23Wutl';
@@ -834,6 +834,20 @@ function teleRead(T, f, rect, outcome, votes, extra) {
     }, extra || {}));
   }, 50);
 }
+// 読み取れなかったとき:画面の真ん中に、大きなヒントを出す(ヒントは、多くても2つ)。「撮り直す」で、そのままカメラを開く
+function showFailOverlay(big) {
+  const old = document.getElementById('fail-ov'); if (old) old.remove();
+  const tips = (big && big.length ? big : ['📏 番号が大きく写るまで、近づいてください']).slice(0, 2);
+  const ov = el('div', { id: 'fail-ov', style: 'position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px' });
+  const card = el('div', { style: 'background:#16213a;color:#fff;border:1px solid #3a4766;border-radius:16px;padding:24px;max-width:520px;width:100%' });
+  card.append(el('div', { textContent: '⚠ 番号が読み取れませんでした', style: 'font-size:1.25rem;font-weight:700;color:#ff8a8a;margin-bottom:14px' }));
+  tips.forEach(t => card.append(el('div', { textContent: t, style: 'font-size:1.15rem;line-height:1.7;margin:10px 0' })));
+  const go = el('button', { type: 'button', textContent: '📷 撮り直す', style: 'display:block;width:100%;margin-top:18px;padding:16px;font-size:1.2rem;font-weight:700;border:0;border-radius:12px;background:#3b82f6;color:#fff' });
+  go.addEventListener('click', () => { ov.remove(); openCam('gift', handlePhoto, $('cam-file')); });
+  const close = el('button', { type: 'button', textContent: '閉じる', style: 'display:block;margin:12px auto 0;background:none;border:0;color:#9fb0d0;text-decoration:underline;font-size:.9rem' });
+  close.addEventListener('click', () => ov.remove());
+  card.append(go, close); ov.append(card); document.body.append(ov);
+}
 const handlePhoto = async (f) => {
   const area = $('ocr-area');
   const T = { t0: performance.now(), passes: 0, shot: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), attempt: gFailCount + 1 };
@@ -876,18 +890,20 @@ const handlePhoto = async (f) => {
       gFailCount++; if (!gFailFile) gFailFile = f;
       if (gFailCount < 2) {
         // 1回目の失敗のときだけ、撮った写真を調べて、考えられる原因を知らせる
-        let why = [];
+        let why = [], big = [];
+        if (T.w && T.h && T.w < T.h) big.push('📱 iPadを、横向きにしてください');
         try {
           const q = await qualityMetrics(f, rect);
-          if (q.sat > 0.05) why.push('💡 光が反射して、白く飛んでいる部分があります。券の角度を少し変えるか、照明が直接映らない位置で撮ってください。');
-          if (q.mean < 100) why.push('🌑 暗く写っています。明るい場所で撮るか、ライトをつけて撮ってください。');
-          if (q.lapVar < 40) why.push('🔍 文字がぼけています。券に近づいて、画面をタップしてピントを合わせてから、手を止めて撮ってください。');
-          if (q.rectFound && q.rectW < 0.6) why.push('📏 券が小さく写っています。番号が大きく写るまで、近づいてください。');
+          if (q.sat > 0.05) { why.push('💡 光が反射して、白く飛んでいる部分があります。券の角度を少し変えるか、照明が直接映らない位置で撮ってください。'); big.push('💡 光が反射しています。券の角度を変えてください'); }
+          if (q.mean < 100) { why.push('🌑 暗く写っています。明るい場所で撮るか、ライトをつけて撮ってください。'); big.push('🌑 暗いです。明るい場所で撮ってください'); }
+          if (q.lapVar < 40) { why.push('🔍 文字がぼけています。券に近づいて、画面をタップしてピントを合わせてから、手を止めて撮ってください。'); big.push('🔍 ぼけています。ピントを合わせて、手を止めて撮ってください'); }
+          if (q.rectFound && q.rectW < 0.6) { why.push('📏 券が小さく写っています。番号が大きく写るまで、近づいてください。'); big.push('📏 番号が大きく写るまで、近づいてください'); }
         } catch (e) {}
         const box1 = el('div', { className: 'msg ng' }, [el('div', { textContent: '⚠ 番号が読み取れませんでした。先に、撮り直してください。' })]);
         why.forEach(t => box1.append(el('div', { textContent: t, style: 'margin-top:6px' })));
         box1.append(el('div', { textContent: '券の右側の下にある発券番号だけが、くっきり大きく写るように、近づいて撮ります。(券全体を写す必要はありません)', style: 'margin-top:6px' }));
         area.replaceChildren(box1);
+        showFailOverlay(big);
       }
       else { showMsg(area, 'warn', '撮り直しても読み取れませんでした。下の「番号を手で入力する」を開いて、番号と理由を入力してください。(最初の写真と、撮り直した写真の2枚が残ります)'); $('manual').open = true; }
       updateButton();
@@ -911,7 +927,7 @@ const handlePhoto = async (f) => {
     if (valid.length === 1) {
       setTicket(valid[0], '撮影読取');
       area.replaceChildren();
-      teleRead(T, f, rect, 'auto', votes);
+      teleRead(T, f, rect, 'auto', votes, { read_number: valid[0] });   // 記録する番号は、実際にカメラが決めた番号(票の最多ではなく)
       return;
     }
     if (valid.length === 0 && ranked.length === 1) {
