@@ -1249,7 +1249,14 @@ function posCandidates(l) {
   const f = STORE_FACE[h];
   return f ? [f, Math.round(f * 0.8)] : [];
 }
-async function matchStoreWithPos(logs) {
+// 同時に2回呼ばれても、結果が二重にならないよう、順番に1回ずつ実行する
+let matchStoreChain = Promise.resolve();
+function matchStoreWithPos(logs) {
+  const run = matchStoreChain.then(() => matchStoreWithPosRun(logs));
+  matchStoreChain = run.catch(() => {});
+  return run;
+}
+async function matchStoreWithPosRun(logs) {
   storePosLeft = []; storePosAll = []; storePosLast = {};
   const dated = logs.filter(l => l.used_date && l.store_name);
   if (!dated.length) return;
